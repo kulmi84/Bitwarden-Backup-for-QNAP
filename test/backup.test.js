@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { createCipheriv, randomBytes, randomUUID } = require('node:crypto');
 const { tmpdir } = require('node:os');
 const { test } = require('node:test');
 const { spawn } = require('node:child_process');
@@ -12,10 +13,13 @@ const { Kdbx, KdbxCredentials, ProtectedValue, ByteUtils } = require('kdbxweb');
 const { withVault, readVault } = require('../src/bitwarden');
 const { createBackup, inspectBackup } = require('../src/kdbx');
 const { archives } = require('../src/archives');
-const { LATEST, runBackup } = require('../src/backup');
+const { runBackup } = require('../src/backup');
+const { claimTarget, LATEST } = require('../src/targets');
+const { profileSource } = require('../src/config');
+const { localDay } = require('../src/schedule');
 
 const password = 'Kuenstliches-KeePass-Testpasswort';
-const config = { server: 'https://vault.bitwarden.eu',
+const config = { id: 'default', server: 'https://vault.bitwarden.eu',
   dailyRetention: 2, weeklyRetention: 1, monthlyRetention: 1, yearlyRetention: 1,
   secrets: { clientId: 'user.test', clientSecret: 'artificial-secret', masterPassword: 'synthetic-master', kdbxPassword: password } };
 const data = {
@@ -81,7 +85,7 @@ test('KDBX 4 erhält Einträge, Hierarchie, Zeitstempel, Zusatzfelder und vollst
 
 test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt Latest', async t => {
   const targetDir = await temporary(t);
-  const settings = { ...config, targetDir };
+  const settings = { ...config, targetDir, legacyTarget: targetDir, legacySource: profileSource(config) };
   const now = () => new Date(2026, 11, 31, 3);
   const untouched = path.join(targetDir, 'Andere.kdbx');
   await fs.writeFile(untouched, 'unrelated');
@@ -120,6 +124,16 @@ test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt 
   assert.deepEqual(index.legacy, [path.basename(legacy)]);
   assert.equal(await fs.readFile(legacy, 'utf8'), 'existing');
   assert.equal(await fs.readFile(untouched, 'utf8'), 'unrelated');
+});
+
+test('Ein anderer Tresor oder ein anderes Profil kann belegte Zielordner nicht übernehmen', async t => {
+  const targetDir = await temporary(t);
+  await claimTarget(targetDir, config);
+  const local = { ...config, id: randomUUID(), server: 'https://vault.example.test', targetDir };
+  await assert.rejects(runBackup(local, { connect: adapter(), profiles: [{ ...config, targetDir }] }),
+    /gehört bereits/);
+  await assert.rejects(runBackup(local, { connect: adapter() }), /reserviert/);
+  await assert.rejects(runBackup({ ...local, id: config.id }, { connect: adapter() }), /reserviert/);
 });
 
 test('Fehler bei Veröffentlichung einer Archivstufe bewahrt Latest und rollt neue Stände zurück', async t => {
@@ -184,19 +198,30 @@ test('Org- und Archivabfragen lehnen widersprüchliche IDs ab', async () => {
     [{ id: 'same', name: args.join(' ') }] : [] }), /widersprüchliche/);
 });
 
-test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
+async function startServer(t, env, preload) {
+  const child = spawn(process.execPath, preload ? ['--require', preload, 'src/server.js'] : ['src/server.js'], { env });
+  const closed = once(child, 'close');
+  const stop = async () => { child.kill(); await closed; };
+  t.after(stop);
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const [output] = await Promise.race([
+    once(child.stdout, 'data'),
+    closed.then(([code]) => { throw new Error('Testserver beendet (' + code + '): ' + stderr); })
+  ]);
+  const port = Number(output.toString().match(/:(\d+)/)[1]);
+  return { base: 'http://127.0.0.1:' + port + '/BitwardenBackup', stop };
+}
+
+test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fällige Sicherungen nacheinander', async t => {
   const dir = await temporary(t);
   const env = { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '0' };
   const tokenProcess = spawn(process.execPath, ['src/auth.js'], { env });
   const [code] = await once(tokenProcess, 'close');
   assert.equal(code, 0);
   const { token } = JSON.parse(await fs.readFile(path.join(dir, 'setup.json'), 'utf8'));
-  const child = spawn(process.execPath, ['src/server.js'], { env });
-  const closed = once(child, 'close');
-  t.after(async () => { child.kill(); await closed; });
-  const [output] = await once(child.stdout, 'data');
-  const port = Number(output.toString().match(/:(\d+)/)[1]);
-  const base = 'http://127.0.0.1:' + port + '/BitwardenBackup';
+  const app = await startServer(t, env);
+  const { base } = app;
   const headers = { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' };
   const get = route => fetch(base + route, { headers });
   assert.equal((await get('/api/config')).status, 401);
@@ -219,21 +244,40 @@ test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
       smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' })
   });
   assert.equal(unsafeUpdate.status, 400);
-  const update = await fetch(base + '/api/config', {
-    method: 'PUT', headers, body: JSON.stringify({ ...settings, ...config.secrets, targetDir: dir,
-      smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' })
+  const cloudDir = path.join(dir, 'cloud');
+  const localDir = path.join(dir, 'local');
+  const futureHour = String((new Date().getHours() + 6) % 24).padStart(2, '0');
+  const cloudSettings = { ...settings, ...config.secrets, targetDir: cloudDir, name: 'Cloud', schedule: futureHour + ':00',
+    smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' };
+  const putProfile = (profile, definition) => fetch(base + '/api/config', {
+    method: 'PUT', headers: { ...headers, 'X-BWB-Profile': profile }, body: JSON.stringify(definition)
   });
+  const update = await putProfile('default', cloudSettings);
   assert.equal(update.status, 200);
   const configured = await update.json();
   assert.equal(configured.hasSecret.clientSecret, true);
   assert.equal(configured.clientSecret, undefined);
+  const localPassword = 'Lokales-KeePass-Testpasswort';
+  const localSettings = { ...cloudSettings, name: 'Lokal', server: 'https://vault.example.test',
+    clientId: 'user.local', clientSecret: '', kdbxPassword: localPassword, dailyRetention: 7 };
+  assert.equal((await putProfile('new', localSettings)).status, 400);
+  const created = await putProfile('new', { ...localSettings, targetDir: localDir });
+  assert.equal(created.status, 200);
+  const localProfile = await created.json();
+  assert.equal(localProfile.hasSecret.clientSecret, false);
+  assert.equal(localProfile.dailyRetention, 7);
+  const configuredLocal = await putProfile(localProfile.id, { ...localSettings, targetDir: localDir, clientSecret: 'local-secret' });
+  assert.equal(configuredLocal.status, 200);
+  assert.deepEqual((await (await get('/api/profiles')).json()).map(profile => profile.name), ['Cloud', 'Lokal']);
   const saved = await fs.readFile(path.join(dir, 'config.json'), 'utf8');
   for (const secret of Object.values(config.secrets)) assert.ok(!saved.includes(secret));
   assert.match(saved, /"sealed"/);
   const generated = await createBackup(data, password);
-  const latest = path.join(dir, LATEST);
+  await fs.mkdir(cloudDir);
+  await claimTarget(cloudDir, config);
+  const latest = path.join(cloudDir, LATEST);
   await fs.writeFile(latest, generated.buffer);
-  await fs.writeFile(path.join(dir, 'Bitwarden_Woechentlich_2026-11-29_03-00.kdbx'), generated.buffer);
+  await fs.writeFile(path.join(cloudDir, 'Bitwarden_Woechentlich_2026-11-29_03-00.kdbx'), generated.buffer);
   const status = await (await get('/api/status')).json();
   assert.deepEqual(status.archiveCounts, { Taeglich: 0, Woechentlich: 1, Monatlich: 0, Jaehrlich: 0, legacy: 0 });
   const watchdog = spawn(process.execPath, ['src/watchdog.js'], { env });
@@ -247,18 +291,62 @@ test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
   assert.match(state.warning, /26 Stunden/);
   await fetch(base + '/api/logout', { method: 'POST', headers, body: '{}' });
   assert.equal((await get('/api/status')).status, 401);
+
+  await app.stop();
+  // Starte mit zwei demselben Tag zugeordneten Aufträgen, die der Dienst vor dem Neustart eingereiht hat.
+  const localState = path.join(dir, 'profiles', localProfile.id);
+  await fs.mkdir(localState, { recursive: true });
+  for (const profileDir of [dir, localState]) {
+    await fs.writeFile(path.join(profileDir, 'scheduled.json'), JSON.stringify({ day: localDay(new Date()), pending: true }));
+  }
+  const trace = path.join(dir, 'cli-trace.txt');
+  await startServer(t, { ...env, BWB_TEST_TRACE: trace }, './test/fixture-cli.cjs');
+  const historyFiles = [dir, localState].map(root => path.join(root, 'run-history.json'));
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const histories = await Promise.all(historyFiles.map(file => fs.readFile(file, 'utf8').catch(() => '[]')));
+    if (histories.every(history => JSON.parse(history).some(run => run.complete))) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  for (const file of historyFiles) {
+    const [run] = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(run.complete, true);
+    assert.equal(run.trigger, 'schedule');
+  }
+  assert.equal(await fs.readFile(trace, 'utf8'), 'start user.test\ndone user.test\nstart user.local\ndone user.local\n');
+  const cloudBytes = await fs.readFile(latest);
+  const localBytes = await fs.readFile(path.join(localDir, LATEST));
+  assert.deepEqual(await inspectBackup(cloudBytes, password), { entries: 1, attachments: 0 });
+  assert.deepEqual(await inspectBackup(localBytes, localPassword), { entries: 1, attachments: 0 });
+  await assert.rejects(inspectBackup(localBytes, password));
+  const localArchive = await archives(localDir);
+  for (const prefix of ['Taeglich', 'Woechentlich', 'Monatlich', 'Jaehrlich']) assert.equal(localArchive[prefix].length, 1);
 });
 
-test('Ein vorhandenes Aufbewahrungslimit wird zu Tagesständen migriert', async t => {
+test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung migriert', async t => {
   const env = { ...process.env, BWB_DATA_DIR: await temporary(t) };
+  const key = randomBytes(32);
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(Buffer.from('BitwardenBackup/config/v1'));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ clientId: 'test-id' })), cipher.final()]);
+  const sealed = [nonce, cipher.getAuthTag(), encrypted].map(value => value.toString('base64')).join('.');
+  await fs.writeFile(path.join(env.BWB_DATA_DIR, 'local.key'), key);
+  await fs.writeFile(path.join(env.BWB_DATA_DIR, 'config.json'),
+    JSON.stringify({ sealed, retention: 17, targetDir: '/share/Sicherung/Alt', schedule: '06:30' }));
   const child = spawn(process.execPath, ['-e', [
     "const assert = require('node:assert/strict')",
     "const { saveConfig, loadConfig } = require('./src/config')",
-    "saveConfig({ retention: 17, secrets: { clientId: 'test-id' } })",
-    "const config = loadConfig()",
+    "const migrated = loadConfig()",
+    "const [config] = migrated.profiles",
+    "assert.equal(config.id, 'default')",
+    "assert.equal(config.legacyTarget, '/share/Sicherung/Alt')",
+    "assert.equal(config.schedule, '06:30')",
     "assert.equal(config.dailyRetention, 17)",
     "assert.equal(config.weeklyRetention, 12)",
-    "assert.equal(config.secrets.clientId, 'test-id')"
+    "assert.equal(config.secrets.clientId, 'test-id')",
+    "saveConfig(migrated)",
+    "assert.deepEqual(loadConfig(), migrated)"
   ].join(';')], { env, stdio: 'inherit' });
   assert.equal((await once(child, 'close'))[0], 0);
 });

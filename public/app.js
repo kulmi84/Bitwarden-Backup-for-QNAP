@@ -4,12 +4,14 @@
 const $ = selector => document.querySelector(selector);
 const folderState = { path: '/share', parent: null };
 const API_ROOT = '/BitwardenBackup';
-const textFields = ['server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo'];
+const textFields = ['name', 'server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo'];
 const secretFields = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
 const numberFields = ['dailyRetention', 'weeklyRetention', 'monthlyRetention', 'yearlyRetention', 'smtpPort'];
 const flags = ['enabled', 'smtpEnabled', 'notifySuccess'];
 let polling;
 let folderOpener;
+let activeProfile;
+let profileLoading = false;
 
 function showNotice(message, error = false) {
   const el = $('#notice');
@@ -20,10 +22,13 @@ function showNotice(message, error = false) {
   showNotice.timer = setTimeout(() => el.classList.add('hidden'), 7000);
 }
 
-async function request(url, options = {}) {
+async function request(url, options = {}, profile = activeProfile) {
   const response = await fetch(API_ROOT + url, {
     ...options,
-    headers: { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' }
+    headers: {
+      'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1',
+      ...(profile ? { 'X-BWB-Profile': profile } : {})
+    }
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -188,7 +193,10 @@ function renderConfig(settings) {
 }
 
 async function updateStatus() {
-  const status = await request('/api/status');
+  const profile = activeProfile;
+  if (!profile || profile === 'new') return;
+  const status = await request('/api/status', {}, profile);
+  if (activeProfile !== profile) return;
   const latest = status.latest;
   $('#runState').textContent = status.operation || (status.ready ? 'Bereit' : 'Einrichtung erforderlich');
   $('#lastRun').textContent = latest?.counts ? formatDateTime(latest.date) : 'Noch keine bestätigte';
@@ -218,13 +226,63 @@ async function updateStatus() {
   renderRuns(status);
 }
 
+async function loadProfiles() {
+  const profiles = await request('/api/profiles');
+  const select = $('#profileSelect');
+  select.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
+  return profiles;
+}
+
+async function selectProfile(id) {
+  if (profileLoading) return;
+  profileLoading = true;
+  const previous = activeProfile;
+  const select = $('#profileSelect');
+  select.disabled = true;
+  $('#addProfile').disabled = true;
+  $('#settings').classList.add('hidden');
+  closeFolders();
+  for (const element of document.querySelectorAll('[data-profile-status]')) element.classList.add('hidden');
+  try {
+    const settings = await request('/api/config', {}, id);
+    activeProfile = id;
+    const draft = id === 'new';
+    select.querySelector('option[value="new"]')?.remove();
+    if (draft) select.add(new Option('Neues Profil', 'new'));
+    select.value = id;
+    renderConfig(settings);
+    renderRuns.signature = undefined;
+    $('#testConnection').disabled = draft;
+    $('#testMail').disabled = draft;
+    await updateStatus().catch(error => showNotice(error.message, true));
+  } catch (error) {
+    select.value = previous || '';
+    throw error;
+  } finally {
+    for (const element of document.querySelectorAll('[data-profile-status]')) {
+      element.classList.toggle('hidden', !activeProfile || activeProfile === 'new');
+    }
+    $('#settings').classList.toggle('hidden', !activeProfile);
+    select.disabled = false;
+    $('#addProfile').disabled = false;
+    profileLoading = false;
+  }
+}
+
 async function openApp() {
-  renderConfig(await request('/api/config'));
-  await updateStatus();
+  const profiles = await loadProfiles();
+  await selectProfile(profiles[0].id);
   showView('app');
   clearInterval(polling);
   polling = setInterval(() => updateStatus().catch(error => showNotice(error.message, true)), 10000);
 }
+
+$('#profileSelect').addEventListener('change', event => {
+  selectProfile(event.currentTarget.value).catch(error => showNotice(error.message, true));
+});
+$('#addProfile').addEventListener('click', () => {
+  selectProfile('new').catch(error => showNotice(error.message, true));
+});
 
 for (const type of ['setup', 'login']) {
   $('#' + type + 'Form').addEventListener('submit', async event => {
@@ -250,13 +308,21 @@ $('#settings').addEventListener('submit', async event => {
   for (const id of numberFields) input[id] = $('#' + id).valueAsNumber;
   for (const id of flags) input[id] = $('#' + id).checked;
   const button = $('#save');
+  const profile = activeProfile;
   button.disabled = true;
+  $('#profileSelect').disabled = true;
+  $('#addProfile').disabled = true;
   try {
-    renderConfig(await request('/api/config', { method: 'PUT', body: JSON.stringify(input) }));
+    const saved = await request('/api/config', { method: 'PUT', body: JSON.stringify(input) }, profile);
+    await loadProfiles();
+    await selectProfile(saved.id);
     showNotice('Einstellungen gespeichert.');
-    await updateStatus();
   } catch (error) { showNotice(error.message, true); }
-  finally { button.disabled = false; }
+  finally {
+    button.disabled = false;
+    $('#profileSelect').disabled = false;
+    $('#addProfile').disabled = false;
+  }
 });
 
 for (const [id, endpoint, message] of [
@@ -266,14 +332,17 @@ for (const [id, endpoint, message] of [
 ]) {
   const button = $('#' + id);
   button.addEventListener('click', async () => {
+    const profile = activeProfile;
     button.disabled = true;
     try {
-      const result = await request('/api/' + endpoint, { method: 'POST', body: '{}' });
-      showNotice(result.message || message);
-    } catch (error) { showNotice(error.message, true); }
+      const result = await request('/api/' + endpoint, { method: 'POST', body: '{}' }, profile);
+      if (activeProfile === profile) showNotice(result.message || message);
+    } catch (error) { if (activeProfile === profile) showNotice(error.message, true); }
     finally {
-      button.disabled = false;
-      await updateStatus().catch(() => {});
+      if (activeProfile === profile) {
+        button.disabled = false;
+        await updateStatus().catch(() => {});
+      }
     }
   });
 }

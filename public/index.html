@@ -42,12 +42,16 @@
 
     <div id="app" class="layout hidden">
       <div class="main-column">
-        <section class="status-row">
+        <section class="card profile-bar">
+          <label>Sicherungsprofil <select id="profileSelect"></select></label>
+          <button id="addProfile" class="secondary" type="button">Neues Profil</button>
+        </section>
+        <section class="status-row" data-profile-status>
           <div class="card status"><span>Status</span><strong id="runState">Bereit</strong></div>
           <div class="card status"><span>Letzte erfolgreiche Sicherung</span><strong id="lastRun">Noch keine</strong></div>
           <button id="runNow" class="primary" type="button">Jetzt sichern</button>
         </section>
-        <section class="card">
+        <section class="card" data-profile-status>
           <h2>Übersicht</h2>
           <dl class="metrics">
             <div><dt>Bitwarden</dt><dd id="connection">—</dd></div>
@@ -65,6 +69,7 @@
           <section class="card">
             <h2>Bitwarden und KeePass</h2>
             <div class="settings-grid">
+              <label>Profilname <input id="name" required maxlength="80"></label>
               <label>Bitwarden-Server <input id="server" type="url" required></label>
               <label>Persönliche API-Client-ID <input id="clientId" type="password" autocomplete="new-password"></label>
               <label>Persönliches API-Client-Secret <input id="clientSecret" type="password" autocomplete="new-password"></label>
@@ -112,14 +117,14 @@
           </section>
           <div class="save-row"><button id="save" class="primary" type="submit">Einstellungen speichern</button></div>
         </form>
-        <details class="card">
+        <details class="card" data-profile-status>
           <summary>Fehlerhistorie <span id="errorCount"></span></summary>
           <p class="health-detail">Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.</p>
           <div id="errorHistory" class="health-detail">Noch keine Fehler protokolliert.</div>
         </details>
         <footer class="health-detail"><span id="version"></span><button id="logout" class="quiet" type="button">Abmelden</button></footer>
       </div>
-      <aside class="card history-panel" aria-labelledby="runHistoryTitle">
+      <aside class="card history-panel" data-profile-status aria-labelledby="runHistoryTitle">
         <h2 id="runHistoryTitle">Sicherungsverlauf</h2>
         <p id="runCount" class="health-detail"></p>
         <div id="runHistory" class="run-list"><div class="empty">Verlauf wird geladen …</div></div>

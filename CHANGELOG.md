@@ -1,6 +1,12 @@
 
 # Änderungen
 
+## 0.1.2
+
+- Mehrere Sicherungsprofile mit eigenen Anmeldedaten, Zeitplänen, Zielordnern und Aufbewahrungslimits.
+- Gleichzeitig fällige Sicherungen laufen nacheinander. Dashboard, Verlauf und Watchdog zeigen den Stand je Profil.
+- Ein Update übernimmt die bisherige Konfiguration und die dazugehörige Historie als Profil **Bitwarden**.
+
 ## 0.1.1
 
 - Vier separat einstellbare Archivstufen für Tage, Kalenderwochen, Monate und Jahre.

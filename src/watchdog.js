@@ -2,25 +2,28 @@
 'use strict';
 
 const path = require('node:path');
-const { atomicJson, dataDir, loadConfig, readJson } = require('./config');
-const { encryptedFile, LATEST, targetPath } = require('./backup');
+const { atomicJson, loadConfig, profileDirectory, readJson } = require('./config');
+const { encryptedFile } = require('./backup');
+const { assertDistinctTarget, checkOwner, LATEST, targetPath } = require('./targets');
+const { ready } = require('./schedule');
 const { inspectBackup } = require('./kdbx');
 const { mail, qulog } = require('./notifications');
 const { recordError } = require('./history');
 
 const MAX_AGE = 26 * 3600000;
-const stateFile = path.join(dataDir, 'watchdog-state.json');
+const stateFile = id => path.join(profileDirectory(id), 'watchdog-state.json');
 
-async function checkWatchdog(now = Date.now()) {
-  const config = loadConfig();
-  if (!config.secrets.kdbxPassword || !config.secrets.clientId) return;
-  const previous = readJson(stateFile, {});
+async function checkProfile(config, profiles, now) {
+  const dirForProfile = profileDirectory(config.id);
+  const previous = readJson(stateFile(config.id), {});
   const old = previous.targetDir === config.targetDir ? previous : {};
   const state = { targetDir: config.targetDir, passwordVersion: config.passwordVersion,
     checkedAt: now, firstSeen: old.firstSeen || config.configuredAt || now };
   let warning;
   try {
+    assertDistinctTarget(config, profiles);
     const dir = targetPath(config.targetDir);
+    checkOwner(dir, config);
     const { bytes, stat } = await encryptedFile(path.join(dir, LATEST));
     state.mtime = stat.mtimeMs;
     state.verified = await inspectBackup(bytes, config.secrets.kdbxPassword);
@@ -37,22 +40,35 @@ async function checkWatchdog(now = Date.now()) {
     state.warning = warning;
     state.warnedAt = old.warnedAt;
     if (old.warning !== warning || !old.warnedAt || now - old.warnedAt >= 24 * 3600000) {
-      qulog(1, 'Watchdog: ' + warning);
-      recordError(dataDir, { source: 'Watchdog', error: warning });
+      qulog(1, 'Watchdog (' + config.name + '): ' + warning);
+      recordError(dirForProfile, { source: 'Watchdog', error: warning });
       state.warnedAt = now;
     }
     state.mailedAt = old.mailedAt;
     if (config.smtpEnabled && (old.warning !== warning || !old.mailedAt || now - old.mailedAt >= 24 * 3600000)) {
       try {
-        await mail(config, 'Watchdog-Warnung', warning);
+        await mail(config, config.name + ' · Watchdog-Warnung', warning);
         state.mailedAt = now;
-      } catch (error) { recordError(dataDir, { source: 'SMTP', error: error.message }); }
+      } catch (error) { recordError(dirForProfile, { source: 'SMTP', error: error.message }); }
     }
   } else if (old.warnedAt && state.verified) {
-    qulog(0, 'Watchdog: Gültige aktuelle Sicherung gefunden.');
+    qulog(0, 'Watchdog (' + config.name + '): Gültige aktuelle Sicherung gefunden.');
   }
-  atomicJson(stateFile, state);
-  return state;
+  atomicJson(stateFile(config.id), state);
+}
+
+async function checkWatchdog(now = Date.now()) {
+  const { profiles } = loadConfig();
+  let failed = false;
+  for (const config of profiles) {
+    if (!config.enabled || !ready(config)) continue;
+    try { await checkProfile(config, profiles, now); }
+    catch {
+      failed = true;
+      qulog(2, 'Watchdog (' + config.name + '): Prüfstatus konnte nicht verarbeitet werden.');
+    }
+  }
+  if (failed) throw new Error('Mindestens ein Profil konnte nicht geprüft werden.');
 }
 
 if (require.main === module) {

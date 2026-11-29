@@ -4,11 +4,14 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const auth = require('./auth');
-const { dataDir, loadConfig, saveConfig, qnapMode, secretNames, readJson, atomicJson } = require('./config');
+const { DEFAULT_PROFILE, loadConfig, newProfile, profileDirectory, saveConfig, qnapMode, secretNames,
+  readJson, atomicJson } = require('./config');
 const { archiveIndex, archives, periods, validRetention } = require('./archives');
-const { LATEST, runBackup, targetPath } = require('./backup');
+const { runBackup } = require('./backup');
+const { assertDistinctTarget, checkOwner, LATEST, targetPath } = require('./targets');
+const { localDay, nextRun, ready, scheduledToday } = require('./schedule');
 const { withVault } = require('./bitwarden');
 const { listFolders } = require('./folders');
 const { loadHistory, recordError } = require('./history');
@@ -24,16 +27,12 @@ const publicDir = path.join(__dirname, '../public');
 const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(publicDir, 'styles.css'), 'utf8');
 const script = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8');
-const scheduledFile = path.join(dataDir, 'scheduled.json');
-const verifiedFile = path.join(dataDir, 'verified.json');
-
-let config = loadConfig();
+const scheduledFile = id => path.join(profileDirectory(id), 'scheduled.json');
+const verifiedFile = id => path.join(profileDirectory(id), 'verified.json');
+let { profiles } = loadConfig();
 let operation = null;
-let connection = 'Nicht geprüft';
-let runs = [];
-try { runs = loadRuns(dataDir); } catch { console.error('Sicherungsverlauf konnte nicht gelesen werden.'); }
-let verified = null;
-try { verified = readJson(verifiedFile); } catch { console.error('Prüfstatus konnte nicht gelesen werden.'); }
+const queue = new Map();
+const connections = new Map();
 
 function json(res, status, payload) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -54,13 +53,16 @@ async function readBody(req) {
   return data;
 }
 
-function publicConfig() {
-  const { secrets, configuredAt, passwordVersion, ...settings } = config;
+function publicConfig(profile) {
+  const { secrets, configuredAt, passwordVersion, legacyTarget, legacySource, ...settings } = profile;
   return { ...settings, hasSecret: Object.fromEntries(secretNames.map(key => [key, Boolean(secrets[key])])) };
 }
 
-function validatedSettings(input) {
+function validatedSettings(input, config) {
   const next = { ...config, secrets: { ...config.secrets } };
+  if (typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 80 ||
+      /[\x00-\x1f\x7f]/.test(input.name)) throw new Error('Gib einen Profilnamen mit maximal 80 Zeichen ein.');
+  next.name = input.name.trim();
   for (const key of ['server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpFrom', 'smtpTo', 'smtpUser']) {
     const value = input[key];
     if (typeof value !== 'string' || value.length > 512 || /[\x00-\x1f\x7f]/.test(value)) {
@@ -78,6 +80,7 @@ function validatedSettings(input) {
   next.targetDir = path.resolve(next.targetDir);
   try { targetPath(next.targetDir, true); }
   catch { throw new Error('Zielordner muss in einer verfügbaren QNAP-Freigabe liegen.'); }
+  assertDistinctTarget(next, profiles);
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.schedule)) throw new Error('Ungültige Sicherungszeit.');
   if (!['starttls', 'tls'].includes(next.smtpMode)) throw new Error('Wähle STARTTLS oder direktes TLS.');
   for (const { setting } of periods) {
@@ -107,34 +110,25 @@ function validatedSettings(input) {
   }
   if (next.smtpEnabled && (!next.smtpHost || !next.smtpFrom || !next.smtpTo ||
       (next.smtpUser && !next.secrets.smtpPassword))) throw new Error('SMTP-Einstellungen sind unvollständig.');
+  checkOwner(next.targetDir, next);
   if (next.targetDir !== config.targetDir || !next.configuredAt) next.configuredAt = Date.now();
   return next;
 }
 
-function configuredForBackup(current = config) {
-  return ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword'].every(key => Boolean(current.secrets[key]));
-}
-
-function nextRun(now = new Date()) {
-  if (!config.enabled || !configuredForBackup()) return null;
-  const [hour, minute] = config.schedule.split(':').map(Number);
-  for (let day = 0; day < 3; day++) {
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hour, minute);
-    if (next > now && next.getHours() === hour) return next.toISOString();
-  }
-  return null;
-}
-
-async function status() {
+async function status(config) {
+  const dirForProfile = profileDirectory(config.id);
   let latest = null;
   let index = archiveIndex();
   let storage = 'Zielordner verfügbar';
   try {
     const dir = targetPath(config.targetDir);
+    assertDistinctTarget(config, profiles);
+    checkOwner(dir, config);
     index = await archives(dir);
     const stat = await fs.promises.lstat(path.join(dir, LATEST));
     if (!stat.isFile()) throw new Error();
-    const watch = readJson(stateFile, {});
+    const watch = readJson(stateFile(config.id), {});
+    const verified = readJson(verifiedFile(config.id));
     const manual = verified?.mtime === stat.mtimeMs && verified.bytes === stat.size &&
       verified.targetDir === config.targetDir && verified.passwordVersion === config.passwordVersion ? verified : null;
     const watched = watch.mtime === stat.mtimeMs && watch.targetDir === config.targetDir &&
@@ -147,54 +141,71 @@ async function status() {
     else if (error.code !== 'ENOENT') storage = 'Zielordner oder aktuelle Sicherung nicht lesbar.';
   }
   let warnings = [];
+  let runs = [];
+  try { runs = loadRuns(dirForProfile); } catch { /* Die übrige Statusanzeige bleibt verfügbar. */ }
   for (let index = runs.length - 1; index >= 0; index--) {
     if (runs[index].complete) { warnings = runs[index].results[0].warnings; break; }
   }
   let errors = [];
-  try { errors = loadHistory(dataDir); } catch { /* Die übrige Statusanzeige bleibt verfügbar. */ }
+  try { errors = loadHistory(dirForProfile); } catch { /* Die übrige Statusanzeige bleibt verfügbar. */ }
   const archiveCounts = Object.fromEntries(Object.entries(index).map(([key, entries]) => [key, entries.length]));
   const count = Object.values(archiveCounts).reduce((total, current) => total + current, 0);
-  return { operation, connection, latest, count, archiveCounts, storage, warnings, errors,
-    next: nextRun(), runs: recentRuns(runs), ready: configuredForBackup(), version };
+  return { operation: operation?.id === config.id ? operation.label : queue.has(config.id) ? 'Sicherung wartet' : null,
+    connection: connections.get(config.id) || 'Nicht geprüft', latest, count, archiveCounts, storage, warnings, errors,
+    next: nextRun(config), runs: recentRuns(runs), ready: ready(config), version };
 }
 
-function note(source, error) {
-  try { recordError(dataDir, { source, error }); }
+function note(id, source, error) {
+  try { recordError(profileDirectory(id), { source, error }); }
   catch { console.error('Ein Eintrag konnte nicht in der Fehlerhistorie gespeichert werden.'); }
 }
 
 async function executeBackup(current, trigger) {
-  operation = 'Sicherung läuft';
   const startedAt = new Date().toISOString();
-  let item = { name: 'Bitwarden-Tresor', ok: false };
+  let item = { name: current.name, ok: false };
   try {
-    const result = await runBackup(current);
+    const result = await runBackup(current, { profiles });
     item = { ...item, ...result, ok: true };
-    connection = 'Verbunden';
+    connections.set(current.id, 'Verbunden');
     try {
       const stat = await fs.promises.stat(path.join(current.targetDir, LATEST));
-      verified = { targetDir: current.targetDir, passwordVersion: current.passwordVersion, mtime: stat.mtimeMs, bytes: stat.size,
-        entries: result.entries, attachments: result.attachments };
-      atomicJson(verifiedFile, verified);
-    } catch { verified = null; }
-    qulog(0, 'Sicherung erstellt und geöffnet.');
+      atomicJson(verifiedFile(current.id), {
+        targetDir: current.targetDir, passwordVersion: current.passwordVersion, mtime: stat.mtimeMs, bytes: stat.size,
+        entries: result.entries, attachments: result.attachments
+      });
+    } catch { note(current.id, 'Sicherung', 'Prüfstatus konnte nicht gespeichert werden.'); }
+    qulog(0, current.name + ': Sicherung erstellt und geöffnet.');
   } catch (error) {
-    item.error = /^(Bitwarden: |Bitwarden-Zugangsdaten|Separates KeePass|Zielordner|KDBX-)/.test(error.message) ?
+    item.error = /^(Bitwarden: |Bitwarden-Zugangsdaten|Separates KeePass|(?:Der )?Zielordner|KDBX-)/.test(error.message) ?
       error.message : 'Sicherung fehlgeschlagen.';
-    if (item.error.startsWith('Bitwarden')) connection = 'Verbindung oder Abruf fehlgeschlagen';
-    note('Sicherung', item.error);
-    qulog(2, 'Sicherung fehlgeschlagen.');
+    if (item.error.startsWith('Bitwarden')) connections.set(current.id, 'Verbindung oder Abruf fehlgeschlagen');
+    note(current.id, 'Sicherung', item.error);
+    qulog(2, current.name + ': Sicherung fehlgeschlagen.');
   }
   try {
-    recordRun(dataDir, { startedAt, finishedAt: new Date().toISOString(), results: [item] }, trigger);
-    runs = loadRuns(dataDir);
-  } catch { note('Sicherung', 'Sicherungsverlauf konnte nicht gespeichert werden.'); }
-  operation = null;
+    recordRun(profileDirectory(current.id), { startedAt, finishedAt: new Date().toISOString(), results: [item] }, trigger);
+  } catch { note(current.id, 'Sicherung', 'Sicherungsverlauf konnte nicht gespeichert werden.'); }
   if (current.smtpEnabled && (!item.ok || current.notifySuccess)) {
     try {
-      await mail(current, item.ok ? 'Sicherung erfolgreich' : 'Sicherung fehlgeschlagen',
+      await mail(current, current.name + (item.ok ? ' · Sicherung erfolgreich' : ' · Sicherung fehlgeschlagen'),
         item.ok ? 'Die aktuelle KDBX wurde erzeugt und geprüft.' : 'Die Sicherung ist fehlgeschlagen. Details stehen in der App.');
-    } catch (error) { note('SMTP', error.message); }
+    } catch (error) { note(current.id, 'SMTP', error.message); }
+  }
+}
+
+async function drainQueue() {
+  if (operation || !queue.size) return;
+  const [id, job] = queue.entries().next().value;
+  queue.delete(id);
+  operation = { id, label: 'Sicherung läuft' };
+  try {
+    if (job.day) atomicJson(scheduledFile(id), { day: job.day });
+    await executeBackup(job.profile, job.day ? 'schedule' : 'manual');
+  } catch {
+    note(id, 'Sicherung', 'Sicherungsauftrag konnte nicht verarbeitet werden.');
+  } finally {
+    operation = null;
+    void drainQueue();
   }
 }
 
@@ -207,7 +218,7 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/session', '/setup', '/login', '/logout', '/config', '/status', '/folders', '/run', '/test-connection', '/test-mail']);
+const routes = new Set(['/session', '/setup', '/login', '/logout', '/profiles', '/config', '/status', '/folders', '/run', '/test-connection', '/test-mail']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -224,48 +235,60 @@ async function api(req, res, route) {
       { error: code === 429 ? 'Zu viele Anmeldeversuche. Bitte kurz warten.' : 'Passwort oder Einrichtungscode ungültig.' });
   }
   if (!auth.signedIn(req)) return json(res, 401, { error: 'Bitte anmelden.' });
+  if (endpoint === 'POST /logout') {
+    auth.logout(req, res);
+    return json(res, 200, { signedIn: false });
+  }
+  if (endpoint === 'GET /profiles') {
+    return json(res, 200, profiles.map(({ id, name }) => ({ id, name })));
+  }
+  if (endpoint === 'POST /folders') {
+    const { path: folder } = await readBody(req);
+    try { return json(res, 200, listFolders(typeof folder === 'string' ? folder : '/share')); }
+    catch { return json(res, 400, { error: 'Freigabe oder Ordner nicht verfügbar.' }); }
+  }
+  const id = req.headers['x-bwb-profile'] || DEFAULT_PROFILE;
+  const creating = id === 'new';
+  const config = creating && route === '/config' ? newProfile('new') : profiles.find(profile => profile.id === id);
+  if (!config) return json(res, 404, { error: 'Sicherungsprofil nicht gefunden.' });
   switch (endpoint) {
-    case 'POST /logout':
-      auth.logout(req, res);
-      return json(res, 200, { signedIn: false });
     case 'GET /config':
-      return json(res, 200, publicConfig());
+      return json(res, 200, publicConfig(config));
     case 'GET /status':
-      return json(res, 200, await status());
+      return json(res, 200, await status(config));
     case 'PUT /config': {
       const input = await readBody(req);
-      if (operation) return json(res, 409, { error: 'Ein Vorgang läuft bereits.' });
+      if (operation?.id === id || queue.has(id)) return json(res, 409, { error: 'Für dieses Profil läuft oder wartet ein Vorgang.' });
+      // Das Einlesen des Request-Bodys gibt anderen Anfragen Gelegenheit, das Profil zu speichern.
+      const current = creating ? newProfile(randomUUID()) : profiles.find(profile => profile.id === id);
       let next;
-      try { next = validatedSettings(input); }
+      try { next = validatedSettings(input, current); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      saveConfig(next);
-      config = next;
-      connection = 'Nicht geprüft';
-      return json(res, 200, publicConfig());
-    }
-    case 'POST /folders': {
-      const { path: folder } = await readBody(req);
-      try { return json(res, 200, listFolders(typeof folder === 'string' ? folder : '/share')); }
-      catch { return json(res, 400, { error: 'Freigabe oder Ordner nicht verfügbar.' }); }
+      const updated = creating ? [...profiles, next] : profiles.map(profile => profile.id === id ? next : profile);
+      saveConfig({ profiles: updated });
+      profiles = updated;
+      connections.delete(next.id);
+      return json(res, 200, publicConfig(next));
     }
     case 'POST /test-connection':
       if (operation) return json(res, 409, { error: 'Ein Vorgang läuft bereits.' });
-      operation = 'Verbindung wird geprüft';
+      operation = { id, label: 'Verbindung wird geprüft' };
       try {
         await withVault(config, async () => {});
-        connection = 'Verbunden';
+        connections.set(id, 'Verbunden');
         return json(res, 200, { message: 'Anmeldung, Entsperren und Synchronisierung erfolgreich.' });
       } catch (error) {
-        connection = 'Verbindung fehlgeschlagen';
+        connections.set(id, 'Verbindung fehlgeschlagen');
         const message = error.message?.startsWith('Bitwarden:') ? error.message : 'Bitwarden-Verbindung fehlgeschlagen. Zugangsdaten und RAM-Speicher prüfen.';
-        note('Bitwarden', message);
+        note(id, 'Bitwarden', message);
         return json(res, 502, { error: message });
-      } finally { operation = null; }
+      } finally { operation = null; void drainQueue(); }
     case 'POST /run':
-      if (operation) return json(res, 409, { error: 'Ein Vorgang läuft bereits.' });
-      if (!configuredForBackup()) return json(res, 400, { error: 'Speichere zuerst die Zugangsdaten und das KeePass-Masterpasswort.' });
-      json(res, 202, { accepted: true });
-      void executeBackup(config, 'manual');
+      if (operation?.id === id || queue.has(id)) return json(res, 409, { error: 'Dieses Profil läuft oder wartet bereits.' });
+      if (!ready(config)) return json(res, 400, { error: 'Speichere zuerst die Zugangsdaten und das KeePass-Masterpasswort.' });
+      queue.set(id, { profile: config });
+      json(res, 202, { accepted: true, message: operation ? 'Sicherung wurde eingereiht.' : 'Sicherung wurde gestartet.' });
+      void drainQueue();
       return;
     case 'POST /test-mail':
       try {
@@ -297,16 +320,21 @@ const server = http.createServer(async (req, res) => {
 });
 
 function scheduleTick() {
-  if (operation || !config.enabled || !configuredForBackup()) return;
   const now = new Date();
-  const pad = value => String(value).padStart(2, '0');
-  if (pad(now.getHours()) + ':' + pad(now.getMinutes()) !== config.schedule) return;
-  const day = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
-  try {
-    if (readJson(scheduledFile)?.day === day) return;
-    atomicJson(scheduledFile, { day });
-    void executeBackup(config, 'schedule');
-  } catch { note('Zeitplan', 'Der Zeitplanstatus konnte nicht gespeichert werden.'); }
+  const day = localDay(now);
+  for (const profile of profiles) {
+    const { id } = profile;
+    if (!profile.enabled || !ready(profile)) continue;
+    if (queue.get(id)?.day === day) continue;
+    try {
+      const file = scheduledFile(id);
+      const state = readJson(file);
+      if (!scheduledToday(profile, state, now)) continue;
+      if (!state?.pending || state.day !== day) atomicJson(file, { day, pending: true });
+      queue.set(id, { profile, day });
+    } catch { note(id, 'Zeitplan', 'Der Zeitplanstatus konnte nicht verarbeitet werden.'); }
+  }
+  void drainQueue();
 }
 
 server.requestTimeout = 15000;

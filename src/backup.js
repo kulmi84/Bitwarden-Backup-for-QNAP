@@ -4,18 +4,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { assertSharePath } = require('./folders');
 const { archives, dueArchives, rotate } = require('./archives');
-const { qnapMode } = require('./config');
+const { assertDistinctTarget, checkOwner, claimTarget, LATEST, targetPath } = require('./targets');
 const { withVault, readVault } = require('./bitwarden');
 const { createBackup, inspectBackup } = require('./kdbx');
 
-const LATEST = 'Bitwarden_Latest.kdbx';
 const MAX_FILE = 256 * 1024 * 1024;
-
-function targetPath(folder, allowMissing = false) {
-  return qnapMode ? assertSharePath(folder, '/share', '/etc/config/smb.conf', allowMissing) : folder;
-}
 
 async function encryptedFile(file) {
   const stat = await fs.lstat(file);
@@ -70,7 +64,7 @@ async function publish(dir, backup, password, now) {
   }
 }
 
-async function runBackup(config, { connect = withVault, now = () => new Date() } = {}) {
+async function runBackup(config, { connect = withVault, now = () => new Date(), profiles = [] } = {}) {
   const password = config.secrets.kdbxPassword;
   if (!password) throw new Error('Separates KeePass-Masterpasswort fehlt.');
   if (!config.secrets.clientId || !config.secrets.clientSecret || !config.secrets.masterPassword) {
@@ -81,6 +75,8 @@ async function runBackup(config, { connect = withVault, now = () => new Date() }
     await fs.mkdir(targetPath(config.targetDir, true), { recursive: true, mode: 0o700 });
     dir = await fs.realpath(targetPath(config.targetDir));
   } catch { throw new Error('Zielordner kann nicht bereitgestellt werden.'); }
+  assertDistinctTarget(config, profiles);
+  checkOwner(dir, config);
   const backup = await connect(config, async vault => {
     const data = await readVault(vault);
     try { return await createBackup(data, password); }
@@ -89,6 +85,7 @@ async function runBackup(config, { connect = withVault, now = () => new Date() }
       throw new Error('KDBX-Konvertierung fehlgeschlagen. Es wurde keine aktuelle Sicherung übernommen.');
     }
   });
+  await claimTarget(dir, config);
   let result;
   try { result = await publish(dir, backup, password, now()); }
   catch { throw new Error('KDBX-Integritätsprüfung oder atomare Übernahme fehlgeschlagen.'); }
@@ -97,4 +94,4 @@ async function runBackup(config, { connect = withVault, now = () => new Date() }
   return result;
 }
 
-module.exports = { encryptedFile, LATEST, publish, runBackup, targetPath };
+module.exports = { encryptedFile, publish, runBackup };
