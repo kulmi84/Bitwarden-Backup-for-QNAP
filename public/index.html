@@ -17,117 +17,131 @@
   <rect x="23" y="27" width="18" height="15" rx="3" fill="#fff"/>
   <circle cx="32" cy="34" r="2.5" fill="#34a853"/>
 </svg></div>
-      <div><h1>Bitwarden Backup</h1><p>Bitwarden-Tresor lokal auf dem QNAP sichern</p></div>
-      <span class="qnap">QNAP</span>
+      <div><h1>Bitwarden Backup</h1><p><span data-i18n>Bitwarden-Tresor lokal auf dem QNAP sichern</span></p></div>
+      <div class="header-tools">
+        <span class="qnap">QNAP</span>
+        <label><span data-i18n>Sprache</span>
+          <select id="language">
+            <option value="de" lang="de">Deutsch</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
+      </div>
     </header>
 
     <section id="notice" class="notice hidden" role="status"></section>
     <section id="setup" class="card hidden narrow">
-      <h2>Ersteinrichtung</h2>
-      <p class="health-detail">Den Einrichtungscode erzeugst du einmalig auf dem NAS. Den Befehl findest du in der Installationsanleitung.</p>
+      <h2><span data-i18n>Ersteinrichtung</span></h2>
+      <p class="health-detail"><span data-i18n>Den Einrichtungscode erzeugst du einmalig auf dem NAS. Den Befehl findest du in der Installationsanleitung.</span></p>
       <form id="setupForm">
-        <label>Einrichtungscode <input id="setupToken" required autocomplete="off" maxlength="64" spellcheck="false"></label>
-        <label>App-Passwort <input id="setupPassword" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
-        <label>Passwort wiederholen <input id="setupPassword2" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
-        <button type="submit">Einrichtung abschließen</button>
+        <label><span data-i18n>Einrichtungscode</span> <input id="setupToken" required autocomplete="off" maxlength="64" spellcheck="false"></label>
+        <label><span data-i18n>App-Passwort</span> <input id="setupPassword" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+        <label><span data-i18n>Passwort wiederholen</span> <input id="setupPassword2" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+        <button type="submit"><span data-i18n>Einrichtung abschließen</span></button>
       </form>
     </section>
     <section id="login" class="card hidden narrow">
-      <h2>Anmelden</h2>
+      <h2><span data-i18n>Anmelden</span></h2>
       <form id="loginForm">
-        <label>App-Passwort <input id="loginPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
-        <button type="submit">Anmelden</button>
+        <label><span data-i18n>App-Passwort</span> <input id="loginPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
+        <button type="submit"><span data-i18n>Anmelden</span></button>
       </form>
     </section>
 
     <div id="app" class="layout hidden">
       <div class="main-column">
         <section class="card profile-bar">
-          <label>Sicherungsprofil <select id="profileSelect"></select></label>
-          <button id="addProfile" class="secondary" type="button">Neues Profil</button>
+          <label><span data-i18n>Sicherungsprofil</span> <select id="profileSelect"></select></label>
+          <button id="addProfile" class="secondary" type="button"><span data-i18n>Neues Profil</span></button>
         </section>
         <section class="status-row" data-profile-status>
-          <div class="card status"><span>Status</span><strong id="runState">Bereit</strong></div>
-          <div class="card status"><span>Letzte erfolgreiche Sicherung</span><strong id="lastRun">Noch keine</strong></div>
-          <button id="runNow" class="primary" type="button">Jetzt sichern</button>
+          <div class="card status"><span>Status</span><strong id="runState"><span data-i18n>Bereit</span></strong></div>
+          <div class="card status"><span><span data-i18n>Letzte erfolgreiche Sicherung</span></span><strong id="lastRun"><span data-i18n>Noch keine</span></strong></div>
+          <button id="runNow" class="primary" type="button"><span data-i18n>Jetzt sichern</span></button>
         </section>
         <section class="card" data-profile-status>
-          <h2>Übersicht</h2>
+          <h2><span data-i18n>Übersicht</span></h2>
           <dl class="metrics">
             <div><dt>Bitwarden</dt><dd id="connection">—</dd></div>
-            <div><dt>Nächste Sicherung</dt><dd id="nextRun">—</dd></div>
-            <div><dt>Einträge</dt><dd id="entries">—</dd></div>
-            <div><dt>Anhänge</dt><dd id="attachments">—</dd></div>
-            <div><dt>Vorhandene Archive</dt><dd id="archiveCount">—</dd><dd id="archiveBreakdown" class="health-detail"></dd></div>
-            <div><dt>Größe der letzten Sicherung</dt><dd id="fileSize">—</dd></div>
-            <div><dt>Integritätsprüfung</dt><dd id="integrity">—</dd></div>
-            <div><dt>Zielordner</dt><dd id="storageStatus">—</dd></div>
+            <div><dt><span data-i18n>Nächste Sicherung</span></dt><dd id="nextRun">—</dd></div>
+            <div><dt><span data-i18n>Einträge</span></dt><dd id="entries">—</dd></div>
+            <div><dt><span data-i18n>Anhänge</span></dt><dd id="attachments">—</dd></div>
+            <div><dt><span data-i18n>Vorhandene Archive</span></dt><dd id="archiveCount">—</dd><dd id="archiveBreakdown" class="health-detail"></dd></div>
+            <div><dt><span data-i18n>Größe der letzten Sicherung</span></dt><dd id="fileSize">—</dd></div>
+            <div><dt><span data-i18n>Integritätsprüfung</span></dt><dd id="integrity">—</dd></div>
+            <div><dt><span data-i18n>Zielordner</span></dt><dd id="storageStatus">—</dd></div>
           </dl>
-          <details id="warningBox" class="hidden"><summary>Hinweise zum Sicherungsumfang</summary><ul id="warnings" class="health-detail"></ul></details>
+          <details id="warningBox" class="hidden"><summary><span data-i18n>Hinweise zum Sicherungsumfang</span></summary><ul id="warnings" class="health-detail"></ul></details>
         </section>
         <form id="settings" autocomplete="off">
           <section class="card">
-            <h2>Bitwarden und KeePass</h2>
+            <h2><span data-i18n>Bitwarden und KeePass</span></h2>
             <div class="settings-grid">
-              <label>Profilname <input id="name" required maxlength="80"></label>
-              <label>Bitwarden-Server <input id="server" type="url" required></label>
-              <label>Persönliche API-Client-ID <input id="clientId" type="password" autocomplete="new-password"></label>
-              <label>Persönliches API-Client-Secret <input id="clientSecret" type="password" autocomplete="new-password"></label>
-              <label>Bitwarden-Masterpasswort <input id="masterPassword" type="password" autocomplete="new-password"></label>
-              <label>Separates KeePass-Masterpasswort <input id="kdbxPassword" type="password" minlength="14" autocomplete="new-password"></label>
+              <label><span data-i18n>Profilname</span> <input id="name" required maxlength="80"></label>
+              <label><span data-i18n>Bitwarden-Server</span> <input id="server" type="url" required></label>
+              <label><span data-i18n>Persönliche API-Client-ID</span> <input id="clientId" type="password" autocomplete="new-password"></label>
+              <label><span data-i18n>Persönliches API-Client-Secret</span> <input id="clientSecret" type="password" autocomplete="new-password"></label>
+              <label><span data-i18n>Bitwarden-Masterpasswort</span> <input id="masterPassword" type="password" autocomplete="new-password"></label>
+              <label><span data-i18n>Separates KeePass-Masterpasswort</span> <input id="kdbxPassword" type="password" minlength="14" autocomplete="new-password"></label>
             </div>
-            <p class="health-detail">Leere Zugangsdatenfelder behalten den gespeicherten Wert.</p>
-            <button id="testConnection" class="secondary" type="button">Gespeicherte Verbindung testen</button>
+            <p class="health-detail"><span data-i18n>Leere Zugangsdatenfelder behalten den gespeicherten Wert.</span></p>
+            <button id="testConnection" class="secondary" type="button"><span data-i18n>Gespeicherte Verbindung testen</span></button>
           </section>
           <section class="card">
-            <h2>Sicherung</h2>
+            <h2><span data-i18n>Sicherung</span></h2>
             <div class="backup-grid">
-              <label for="targetDir" class="target-label">Zielordner
+              <label for="targetDir" class="target-label"><span data-i18n>Zielordner</span>
                 <span class="folder-input">
                   <input id="targetDir" required placeholder="/share/Sicherung/Bitwarden">
-                  <button id="browseTarget" class="secondary browse" type="button">Durchsuchen…</button>
+                  <button id="browseTarget" class="secondary browse" type="button"><span data-i18n>Durchsuchen…</span></button>
                 </span>
               </label>
-              <label>Täglich um <input id="schedule" type="time" required></label>
+              <label><span data-i18n>Täglich um</span> <input id="schedule" type="time" required></label>
             </div>
-            <label class="checkbox"><input id="enabled" type="checkbox"> Täglich automatisch sichern</label>
-            <h3>Aufbewahrung</h3>
+            <label class="checkbox"><input id="enabled" type="checkbox"> <span data-i18n>Täglich automatisch sichern</span></label>
+            <h3><span data-i18n>Aufbewahrung</span></h3>
             <div class="settings-grid">
-              <label>Tagesstände <input id="dailyRetention" type="number" min="1" max="3650" required></label>
-              <label>Wochenstände <input id="weeklyRetention" type="number" min="1" max="3650" required></label>
-              <label>Monatsstände <input id="monthlyRetention" type="number" min="1" max="3650" required></label>
-              <label>Jahresstände <input id="yearlyRetention" type="number" min="1" max="3650" required></label>
+              <label><span data-i18n>Tagesstände</span> <input id="dailyRetention" type="number" min="1" max="3650" required></label>
+              <label><span data-i18n>Wochenstände</span> <input id="weeklyRetention" type="number" min="1" max="3650" required></label>
+              <label><span data-i18n>Monatsstände</span> <input id="monthlyRetention" type="number" min="1" max="3650" required></label>
+              <label><span data-i18n>Jahresstände</span> <input id="yearlyRetention" type="number" min="1" max="3650" required></label>
             </div>
-            <p class="health-detail">Der erste erfolgreiche Lauf pro Kalendertag, Kalenderwoche, Monat und Jahr erzeugt den jeweiligen Archivstand.</p>
+            <p class="health-detail"><span data-i18n>Der erste erfolgreiche Lauf pro Kalendertag, Kalenderwoche, Monat und Jahr erzeugt den jeweiligen Archivstand.</span></p>
           </section>
           <section class="card">
-            <h2>E-Mail-Benachrichtigungen</h2>
+            <h2><span data-i18n>E-Mail-Benachrichtigungen</span></h2>
             <div class="settings-grid">
-              <label>SMTP-Server <input id="smtpHost"></label>
+              <label><span data-i18n>SMTP-Server</span> <input id="smtpHost"></label>
               <label>Port <input id="smtpPort" type="number" min="1" max="65535" required></label>
-              <label>Verschlüsselung <select id="smtpMode"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
-              <label>SMTP-Benutzername <input id="smtpUser" autocomplete="off"></label>
-              <label>SMTP-Passwort <input id="smtpPassword" type="password" autocomplete="new-password"></label>
-              <label>Absender <input id="smtpFrom" type="email"></label>
-              <label>Empfänger <input id="smtpTo" type="email"></label>
+              <label><span data-i18n>Verschlüsselung</span> <select id="smtpMode"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
+              <label><span data-i18n>SMTP-Benutzername</span> <input id="smtpUser" autocomplete="off"></label>
+              <label><span data-i18n>SMTP-Passwort</span> <input id="smtpPassword" type="password" autocomplete="new-password"></label>
+              <label><span data-i18n>Absender</span> <input id="smtpFrom" type="email"></label>
+              <label><span data-i18n>Empfänger</span> <input id="smtpTo" type="email"></label>
+              <label><span data-i18n>Sprache der E-Mails</span>
+                <select id="notificationLanguage">
+                  <option value="de" lang="de">Deutsch</option>
+                  <option value="en" lang="en">English</option>
+                </select>
+              </label>
             </div>
-            <label class="checkbox"><input id="smtpEnabled" type="checkbox"> Bei Sicherungsfehlern und Watchdog-Warnungen benachrichtigen</label>
-            <label class="checkbox"><input id="notifySuccess" type="checkbox"> Auch erfolgreiche Sicherungen melden</label>
-            <button id="testMail" class="secondary" type="button">Test-E-Mail senden</button>
+            <label class="checkbox"><input id="smtpEnabled" type="checkbox"> <span data-i18n>Bei Sicherungsfehlern und Watchdog-Warnungen benachrichtigen</span></label>
+            <label class="checkbox"><input id="notifySuccess" type="checkbox"> <span data-i18n>Auch erfolgreiche Sicherungen melden</span></label>
+            <button id="testMail" class="secondary" type="button"><span data-i18n>Test-E-Mail senden</span></button>
           </section>
-          <div class="save-row"><button id="save" class="primary" type="submit">Einstellungen speichern</button></div>
+          <div class="save-row"><button id="save" class="primary" type="submit"><span data-i18n>Einstellungen speichern</span></button></div>
         </form>
         <details class="card" data-profile-status>
-          <summary>Fehlerhistorie <span id="errorCount"></span></summary>
-          <p class="health-detail">Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.</p>
-          <div id="errorHistory" class="health-detail">Noch keine Fehler protokolliert.</div>
+          <summary><span data-i18n>Fehlerhistorie</span> <span id="errorCount"></span></summary>
+          <p class="health-detail"><span data-i18n>Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.</span></p>
+          <div id="errorHistory" class="health-detail"><span data-i18n>Noch keine Fehler protokolliert.</span></div>
         </details>
-        <footer class="health-detail"><span id="version"></span><button id="logout" class="quiet" type="button">Abmelden</button></footer>
+        <footer class="health-detail"><span id="version"></span><button id="logout" class="quiet" type="button"><span data-i18n>Abmelden</span></button></footer>
       </div>
       <aside class="card history-panel" data-profile-status aria-labelledby="runHistoryTitle">
-        <h2 id="runHistoryTitle">Sicherungsverlauf</h2>
+        <h2 id="runHistoryTitle"><span data-i18n>Sicherungsverlauf</span></h2>
         <p id="runCount" class="health-detail"></p>
-        <div id="runHistory" class="run-list"><div class="empty">Verlauf wird geladen …</div></div>
+        <div id="runHistory" class="run-list"><div class="empty"><span data-i18n>Verlauf wird geladen …</span></div></div>
       </aside>
     </div>
   </main>
@@ -135,14 +149,14 @@
   <div id="folderDialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="folderTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <div><h2 id="folderTitle">Zielordner auswählen</h2><p>Freigaben und Ordner auf diesem QNAP</p></div>
-        <button id="closeFolders" class="icon-button" type="button" aria-label="Schließen">×</button>
+        <div><h2 id="folderTitle"><span data-i18n>Zielordner auswählen</span></h2><p><span data-i18n>Freigaben und Ordner auf diesem QNAP</span></p></div>
+        <button id="closeFolders" class="icon-button" type="button" aria-label="Schließen" data-i18n-label>×</button>
       </div>
-      <div class="folder-path"><button id="folderUp" class="quiet" type="button">← Zurück</button><code id="folderCurrent">/share</code></div>
+      <div class="folder-path"><button id="folderUp" class="quiet" type="button"><span data-i18n>← Zurück</span></button><code id="folderCurrent">/share</code></div>
       <div id="folderList" class="folder-list"></div>
       <div class="modal-actions">
-        <button id="cancelFolder" class="quiet" type="button">Abbrechen</button>
-        <button id="chooseFolder" class="primary" type="button" disabled>Diesen Ordner verwenden</button>
+        <button id="cancelFolder" class="quiet" type="button"><span data-i18n>Abbrechen</span></button>
+        <button id="chooseFolder" class="primary" type="button" disabled><span data-i18n>Diesen Ordner verwenden</span></button>
       </div>
     </div>
   </div>

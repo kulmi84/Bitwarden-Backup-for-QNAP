@@ -10,7 +10,7 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.2_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.2_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.3_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.3_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
 3. Über eine Administrator-Shell auf dem NAS einen 30 Minuten gültigen Einrichtungscode erzeugen.
 
@@ -21,6 +21,8 @@
 4. Die App über das QTS-Desktop-Symbol öffnen. Einrichtungscode und App-Passwort eingeben.
 5. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
 6. Optional SMTP einrichten und speichern. Port 587 mit STARTTLS oder Port 465 mit direktem TLS sind übliche Einstellungen. Die Test-E-Mail prüft die Übergabe an den SMTP-Server. Die Zustellung lässt sich im Postfach prüfen.
+
+Die Auswahl **Sprache** steht vor und nach der Anmeldung zur Verfügung. Der Browser merkt sich die Sprache der Weboberfläche. Die **Sprache der E-Mails** wird pro Sicherungsprofil gespeichert.
 
 ## Betrieb, Update und Deinstallation
 

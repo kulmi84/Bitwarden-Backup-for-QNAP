@@ -3,6 +3,7 @@
 
 const { execFile } = require('node:child_process');
 const nodemailer = require('nodemailer');
+const { translate } = require('./i18n');
 
 function qulog(level, message) {
   if (process.platform !== 'linux') return;
@@ -25,7 +26,12 @@ async function mail(config, subject, body) {
     disableFileAccess: true, disableUrlAccess: true
   });
   try {
-    await transport.sendMail({ from: config.smtpFrom, to: config.smtpTo, subject: '[Bitwarden Backup] ' + subject, text: body });
+    const language = config.notificationLanguage;
+    await transport.sendMail({
+      from: config.smtpFrom, to: config.smtpTo,
+      subject: '[Bitwarden Backup] ' + config.name + ' · ' + translate(subject, language),
+      text: translate(body, language)
+    });
   } catch { throw new Error('SMTP-Versand fehlgeschlagen. Prüfe Zugangsdaten, TLS und Empfänger.'); }
   finally { transport.close(); }
 }

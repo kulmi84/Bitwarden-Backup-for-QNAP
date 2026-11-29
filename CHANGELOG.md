@@ -1,6 +1,12 @@
 
 # Änderungen
 
+## 0.1.3
+
+- Deutsch und Englisch in der Weboberfläche, einschließlich Anmeldebildschirm, Dashboard, Verlauf und Meldungen.
+- E-Mail-Benachrichtigungen in der Sprache des jeweiligen Profils.
+- Desktop- und Mobilansicht in der README sowie eine englische Kurzanleitung.
+
 ## 0.1.2
 
 - Mehrere Sicherungsprofile mit eigenen Anmeldedaten, Zeitplänen, Zielordnern und Aufbewahrungslimits.

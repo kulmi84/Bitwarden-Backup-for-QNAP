@@ -1,9 +1,11 @@
 
 # Bitwarden Backup for QNAP
 
+[English](README.en.md)
+
 Bitwarden Backup sichert den synchronisierten Tresor täglich oder auf Knopfdruck als verschlüsselte KeePass-Datenbank auf einem QNAP NAS. Die KDBX 4 lässt sich mit dem separaten KeePass-Masterpasswort auch ohne Bitwarden oder Internetverbindung öffnen.
 
-Version **0.1.2** ist eine Testversion für den **QNAP TS-673A**, **x86_64** und **QTS 5.2.x**. Das QPKG enthält Node.js und die offizielle Bitwarden CLI. Die lokale deutsche Weboberfläche läuft über den QTS-Proxy mit eigener App-Anmeldung. Docker ist nicht erforderlich.
+Version **0.1.3** ist eine Testversion für den **QNAP TS-673A**, **x86_64** und **QTS 5.2.x**. Das QPKG enthält Node.js und die offizielle Bitwarden CLI. Die Weboberfläche ist auf Deutsch und Englisch verfügbar und läuft über den QTS-Proxy mit eigener App-Anmeldung. Docker ist nicht erforderlich.
 
 - **Bitwarden:** EU-Cloud als Standard, optional eigener HTTPS-Server, persönliche API-Zugangsdaten und Verbindungstest.
 - **Sicherungsprofile:** Mehrere Tresore, etwa ein selbst gehosteter Server auf dem QNAP und ein Cloud-Konto, lassen sich automatisch sichern. Jedes Profil hat einen eigenen Zielordner, Zeitplan, Versionssatz und Sicherungsverlauf.
@@ -31,3 +33,14 @@ npm start
 Die Entwicklungsoberfläche ist unter **http://127.0.0.1:19885/BitwardenBackup/** erreichbar. Für echte CLI-Läufe ist Linux mit nutzbarem tmpfs/ramfs erforderlich. [Architektur und Build](docs/ENTWICKLUNG.md) beschreiben die übernommenen Komponenten und die Paketprüfung.
 
 Dieses unabhängige Community-Projekt baut auf der MIT-lizenzierten Vorlage [Google Calendar Backup for QNAP](https://github.com/kulmi84/Google-Calendar-Backup-for-QNAP) auf. Die Drittanbieter behalten ihre jeweiligen Lizenzen. [Drittanbieterhinweise](THIRD_PARTY_NOTICES.md)
+
+## Weboberfläche
+
+![Desktopansicht mit Profilauswahl und Sicherungsverlauf](docs/oberflaeche-desktop.png)
+
+<details>
+<summary>Mobilansicht auf Englisch</summary>
+
+![Mobilansicht mit Profilauswahl und Sicherungsstatus](docs/oberflaeche-mobil.png)
+
+</details>

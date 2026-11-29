@@ -17,6 +17,7 @@ const { listFolders } = require('./folders');
 const { loadHistory, recordError } = require('./history');
 const { loadRuns, recordRun, recentRuns } = require('./runs');
 const { mail, qulog } = require('./notifications');
+const { english } = require('./i18n');
 const { stateFile } = require('./watchdog');
 const { version } = require('../package.json');
 
@@ -26,7 +27,8 @@ const prefix = '/BitwardenBackup';
 const publicDir = path.join(__dirname, '../public');
 const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(publicDir, 'styles.css'), 'utf8');
-const script = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8');
+const script = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8')
+  .replace('/* locale catalog */ {}', () => JSON.stringify(english).replace(/</g, '\\u003c'));
 const scheduledFile = id => path.join(profileDirectory(id), 'scheduled.json');
 const verifiedFile = id => path.join(profileDirectory(id), 'verified.json');
 let { profiles } = loadConfig();
@@ -89,6 +91,10 @@ function validatedSettings(input, config) {
   }
   if (!Number.isInteger(input.smtpPort) || input.smtpPort < 1 || input.smtpPort > 65535) throw new Error('Ungültiger SMTP-Port.');
   next.smtpPort = input.smtpPort;
+  if (input.notificationLanguage !== undefined) {
+    if (!['de', 'en'].includes(input.notificationLanguage)) throw new Error('Ungültige E-Mail-Sprache.');
+    next.notificationLanguage = input.notificationLanguage;
+  }
   for (const key of ['enabled', 'smtpEnabled', 'notifySuccess']) next[key] = input[key] === true;
   for (const key of secretNames) {
     if (input[key] === '' || input[key] === undefined) continue;
@@ -187,7 +193,7 @@ async function executeBackup(current, trigger) {
   } catch { note(current.id, 'Sicherung', 'Sicherungsverlauf konnte nicht gespeichert werden.'); }
   if (current.smtpEnabled && (!item.ok || current.notifySuccess)) {
     try {
-      await mail(current, current.name + (item.ok ? ' · Sicherung erfolgreich' : ' · Sicherung fehlgeschlagen'),
+      await mail(current, item.ok ? 'Sicherung erfolgreich' : 'Sicherung fehlgeschlagen',
         item.ok ? 'Die aktuelle KDBX wurde erzeugt und geprüft.' : 'Die Sicherung ist fehlgeschlagen. Details stehen in der App.');
     } catch (error) { note(current.id, 'SMTP', error.message); }
   }

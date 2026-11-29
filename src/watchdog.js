@@ -47,7 +47,7 @@ async function checkProfile(config, profiles, now) {
     state.mailedAt = old.mailedAt;
     if (config.smtpEnabled && (old.warning !== warning || !old.mailedAt || now - old.mailedAt >= 24 * 3600000)) {
       try {
-        await mail(config, config.name + ' · Watchdog-Warnung', warning);
+        await mail(config, 'Watchdog-Warnung', warning);
         state.mailedAt = now;
       } catch (error) { recordError(dirForProfile, { source: 'SMTP', error: error.message }); }
     }

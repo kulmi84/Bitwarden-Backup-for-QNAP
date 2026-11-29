@@ -1,10 +1,12 @@
 
 'use strict';
 
+const english = /* locale catalog */ {};
 const $ = selector => document.querySelector(selector);
 const folderState = { path: '/share', parent: null };
 const API_ROOT = '/BitwardenBackup';
-const textFields = ['name', 'server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo'];
+const textFields = ['name', 'server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo',
+  'notificationLanguage'];
 const secretFields = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
 const numberFields = ['dailyRetention', 'weeklyRetention', 'monthlyRetention', 'yearlyRetention', 'smtpPort'];
 const flags = ['enabled', 'smtpEnabled', 'notifySuccess'];
@@ -12,10 +14,46 @@ let polling;
 let folderOpener;
 let activeProfile;
 let profileLoading = false;
+let language = 'de';
+let currentStatus;
+let folderMessage;
+const staticText = [...document.querySelectorAll('[data-i18n]')].map(node => [node, node.textContent]);
+const accessibleLabels = [...document.querySelectorAll('[data-i18n-label]')]
+  .map(node => [node, node.getAttribute('aria-label')]);
+
+function t(message) {
+  return language === 'en' && Object.hasOwn(english, message) ? english[message] : message;
+}
+
+function setLanguage(value) {
+  language = value === 'en' ? 'en' : 'de';
+  document.documentElement.lang = language;
+  $('#language').value = language;
+  for (const [node, message] of staticText) node.textContent = t(message);
+  for (const [node, message] of accessibleLabels) node.setAttribute('aria-label', t(message));
+  for (const id of secretFields) {
+    const input = $('#' + id);
+    input.placeholder = input.dataset.saved === 'true' ? t('Gespeichert') : '';
+  }
+  const draft = $('#profileSelect option[value="new"]');
+  if (draft) draft.text = t('Neues Profil');
+  if (folderMessage) folderMessage.node.textContent = t(folderMessage.text);
+  if (showNotice.message) $('#notice').textContent = t(showNotice.message);
+  renderRuns.signature = undefined;
+  if (currentStatus) renderStatus(currentStatus);
+}
+
+$('#language').addEventListener('change', event => {
+  setLanguage(event.currentTarget.value);
+  try { localStorage.setItem('BitwardenBackup.language', language); } catch { /* Browser storage is optional. */ }
+});
+try { language = localStorage.getItem('BitwardenBackup.language'); } catch { /* Use the default language. */ }
+setLanguage(language);
 
 function showNotice(message, error = false) {
   const el = $('#notice');
-  el.textContent = message;
+  showNotice.message = message;
+  el.textContent = t(message);
   el.classList.toggle('error', error);
   el.classList.remove('hidden');
   clearTimeout(showNotice.timer);
@@ -39,7 +77,9 @@ async function request(url, options = {}, profile = activeProfile) {
 }
 
 function formatDateTime(value) {
-  return value ? new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : 'Noch keine';
+  return value ? new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', {
+    dateStyle: 'short', timeStyle: 'short'
+  }).format(new Date(value)) : t('Noch keine');
 }
 
 function renderHistory(current) {
@@ -47,11 +87,11 @@ function renderHistory(current) {
   $('#errorCount').textContent = entries.length ? `(${entries.length})` : '';
   const root = $('#errorHistory');
   root.replaceChildren();
-  if (!entries.length) root.textContent = current.historyError || 'Noch keine Fehler protokolliert.';
+  if (!entries.length) root.textContent = t(current.historyError || 'Noch keine Fehler protokolliert.');
   for (const item of [...entries].reverse()) {
     const entry = document.createElement('div');
     entry.className = 'history-entry';
-    entry.textContent = `${formatDateTime(item.at)} · ${item.source}${item.name ? ` · ${item.name}` : ''}: ${item.error}`;
+    entry.textContent = [formatDateTime(item.at), t(item.source), item.name].filter(Boolean).join(' · ') + ': ' + t(item.error);
     root.appendChild(entry);
   }
 }
@@ -70,11 +110,11 @@ function renderRuns(current) {
   const open = new Set([...document.querySelectorAll('.run[open]')].map(item => item.dataset.key));
   const root = $('#runHistory');
   root.replaceChildren();
-  $('#runCount').textContent = `Letzte 14 Tage · ${runs.length} ${runs.length === 1 ? 'Lauf' : 'Läufe'}`;
+  $('#runCount').textContent = t('Letzte 14 Tage') + ' · ' + runs.length + ' ' + t(runs.length === 1 ? 'Lauf' : 'Läufe');
   if (!runs.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'Keine Sicherung in den letzten 14 Tagen protokolliert.';
+    empty.textContent = t('Keine Sicherung in den letzten 14 Tagen protokolliert.');
     root.appendChild(empty);
     return;
   }
@@ -96,7 +136,8 @@ function renderRuns(current) {
     when.textContent = formatDateTime(run.finishedAt || run.startedAt);
     const meta = document.createElement('span');
     const duration = run.finishedAt ? formatDuration(run.startedAt, run.finishedAt) : '';
-    meta.textContent = [run.trigger === 'schedule' ? 'Zeitplan' : 'Manuell', `${ok}/${results.length} erfolgreich`, duration].filter(Boolean).join(' · ');
+    meta.textContent = [t(run.trigger === 'schedule' ? 'Zeitplan' : 'Manuell'),
+      ok + '/' + results.length + ' ' + t('erfolgreich'), duration].filter(Boolean).join(' · ');
     text.append(when, meta);
     summary.append(dot, text);
     item.appendChild(summary);
@@ -107,7 +148,7 @@ function renderRuns(current) {
       const name = document.createElement('strong');
       name.textContent = `${result.ok ? '✓' : '✗'} ${result.name}`;
       const detail = document.createElement('span');
-      detail.textContent = result.ok ? (result.file || 'gesichert') : (result.error || 'Fehler');
+      detail.textContent = result.ok ? (result.file || t('gesichert')) : t(result.error || 'Fehler');
       line.append(name, detail);
       for (const file of result.createdArchives || []) {
         const archive = document.createElement('span');
@@ -117,7 +158,7 @@ function renderRuns(current) {
       for (const warning of result.warnings || []) {
         const note = document.createElement('span');
         note.className = 'run-warning';
-        note.textContent = `Warnung: ${warning}`;
+        note.textContent = t('Warnung') + ': ' + t(warning);
         line.appendChild(note);
       }
       list.appendChild(line);
@@ -131,9 +172,17 @@ function folderIcon() {
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v10H3V6Z"/></svg>';
 }
 
+function showFolderMessage(text) {
+  const node = document.createElement('div');
+  node.className = 'folder-empty';
+  node.textContent = t(text);
+  $('#folderList').replaceChildren(node);
+  folderMessage = { node, text };
+}
+
 async function loadFolders(folder = '/share') {
   const root = $('#folderList');
-  root.innerHTML = '<div class="folder-empty">Ordner werden geladen …</div>';
+  showFolderMessage('Ordner werden geladen …');
   try {
     // POST vermeidet QTS-Proxy-Probleme mit kodierten /share-Pfaden in der Query.
     const result = await request('/api/folders', {
@@ -145,10 +194,11 @@ async function loadFolders(folder = '/share') {
     $('#folderCurrent').textContent = result.path;
     $('#folderUp').disabled = !result.parent;
     $('#chooseFolder').disabled = result.path === '/share';
-    root.innerHTML = '';
+    root.replaceChildren();
+    folderMessage = null;
 
     if (!result.folders.length) {
-      root.innerHTML = '<div class="folder-empty">Keine Unterordner vorhanden.</div>';
+      showFolderMessage('Keine Unterordner vorhanden.');
       return;
     }
 
@@ -163,11 +213,7 @@ async function loadFolders(folder = '/share') {
     }
   } catch (error) {
     if (folder !== '/share') return loadFolders('/share');
-    root.innerHTML = '';
-    const message = document.createElement('div');
-    message.className = 'folder-empty';
-    message.textContent = error.message;
-    root.appendChild(message);
+    showFolderMessage(error.message);
   }
 }
 
@@ -178,6 +224,7 @@ function showView(view) {
   if (view !== 'app') {
     clearInterval(polling);
     closeFolders();
+    currentStatus = null;
     for (const id of secretFields) $('#' + id).value = '';
   }
 }
@@ -188,7 +235,8 @@ function renderConfig(settings) {
   for (const id of secretFields) {
     const input = $('#' + id);
     input.value = '';
-    input.placeholder = settings.hasSecret[id] ? 'Gespeichert' : '';
+    input.dataset.saved = Boolean(settings.hasSecret[id]);
+    input.placeholder = settings.hasSecret[id] ? t('Gespeichert') : '';
   }
 }
 
@@ -197,29 +245,34 @@ async function updateStatus() {
   if (!profile || profile === 'new') return;
   const status = await request('/api/status', {}, profile);
   if (activeProfile !== profile) return;
+  currentStatus = status;
+  renderStatus(status);
+}
+
+function renderStatus(status) {
   const latest = status.latest;
-  $('#runState').textContent = status.operation || (status.ready ? 'Bereit' : 'Einrichtung erforderlich');
-  $('#lastRun').textContent = latest?.counts ? formatDateTime(latest.date) : 'Noch keine bestätigte';
+  $('#runState').textContent = t(status.operation || (status.ready ? 'Bereit' : 'Einrichtung erforderlich'));
+  $('#lastRun').textContent = latest?.counts ? formatDateTime(latest.date) : t('Noch keine bestätigte');
   $('#runNow').disabled = Boolean(status.operation) || !status.ready;
-  $('#connection').textContent = status.connection;
+  $('#connection').textContent = t(status.connection);
   $('#nextRun').textContent = status.next ? formatDateTime(status.next) : '—';
   $('#entries').textContent = latest?.counts?.entries ?? '—';
   $('#attachments').textContent = latest?.counts?.attachments ?? '—';
   const { Taeglich, Woechentlich, Monatlich, Jaehrlich, legacy } = status.archiveCounts;
   $('#archiveCount').textContent = status.count;
   $('#archiveBreakdown').textContent = [
-    Taeglich + ' täglich', Woechentlich + ' wöchentlich', Monatlich + ' monatlich', Jaehrlich + ' jährlich',
-    legacy ? legacy + ' aus 0.1.0' : ''
+    Taeglich + ' ' + t('täglich'), Woechentlich + ' ' + t('wöchentlich'), Monatlich + ' ' + t('monatlich'),
+    Jaehrlich + ' ' + t('jährlich'), legacy ? legacy + ' ' + t('aus 0.1.0') : ''
   ].filter(Boolean).join(' · ');
-  $('#fileSize').textContent = latest ? new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
+  $('#fileSize').textContent = latest ? new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { maximumFractionDigits: 2 })
     .format(latest.bytes / 1024) + ' KiB' : '—';
-  $('#integrity').textContent = latest?.warning || (latest?.counts ? 'KDBX geöffnet und geprüft' : 'Ausstehend');
-  $('#storageStatus').textContent = status.storage;
+  $('#integrity').textContent = t(latest?.warning || (latest?.counts ? 'KDBX geöffnet und geprüft' : 'Ausstehend'));
+  $('#storageStatus').textContent = t(status.storage);
   $('#version').textContent = 'Version ' + status.version;
   $('#warningBox').classList.toggle('hidden', status.warnings.length === 0);
   $('#warnings').replaceChildren(...status.warnings.map(warning => {
     const item = document.createElement('li');
-    item.textContent = warning;
+    item.textContent = t(warning);
     return item;
   }));
   renderHistory(status);
@@ -246,9 +299,10 @@ async function selectProfile(id) {
   try {
     const settings = await request('/api/config', {}, id);
     activeProfile = id;
+    currentStatus = null;
     const draft = id === 'new';
     select.querySelector('option[value="new"]')?.remove();
-    if (draft) select.add(new Option('Neues Profil', 'new'));
+    if (draft) select.add(new Option(t('Neues Profil'), 'new'));
     select.value = id;
     renderConfig(settings);
     renderRuns.signature = undefined;

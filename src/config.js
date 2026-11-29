@@ -13,7 +13,7 @@ const defaults = {
   server: 'https://vault.bitwarden.eu', targetDir: '/share/Sicherung/Bitwarden',
   schedule: '03:00', enabled: true, smtpPort: 587,
   ...Object.fromEntries(periods.map(({ setting, limit }) => [setting, limit])),
-  smtpEnabled: false, smtpMode: 'starttls', notifySuccess: false
+  smtpEnabled: false, smtpMode: 'starttls', notifySuccess: false, notificationLanguage: 'de'
 };
 const secretNames = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
 const secretFile = path.join(dataDir, 'local.key');

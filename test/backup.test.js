@@ -237,6 +237,7 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   await assert.rejects(fs.stat(path.join(dir, 'setup.json')), { code: 'ENOENT' });
   const settings = await (await get('/config')).json();
   assert.equal(settings.server, 'https://vault.bitwarden.eu');
+  assert.equal(settings.notificationLanguage, 'de');
   assert.deepEqual([settings.dailyRetention, settings.weeklyRetention, settings.monthlyRetention, settings.yearlyRetention],
     [30, 12, 12, 5]);
   const unsafeUpdate = await fetch(base + '/api/config', {
@@ -268,6 +269,10 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.equal(localProfile.dailyRetention, 7);
   const configuredLocal = await putProfile(localProfile.id, { ...localSettings, targetDir: localDir, clientSecret: 'local-secret' });
   assert.equal(configuredLocal.status, 200);
+  const englishMail = await putProfile(localProfile.id, {
+    ...localSettings, targetDir: localDir, notificationLanguage: 'en'
+  });
+  assert.equal((await englishMail.json()).notificationLanguage, 'en');
   assert.deepEqual((await (await get('/api/profiles')).json()).map(profile => profile.name), ['Cloud', 'Lokal']);
   const saved = await fs.readFile(path.join(dir, 'config.json'), 'utf8');
   for (const secret of Object.values(config.secrets)) assert.ok(!saved.includes(secret));
