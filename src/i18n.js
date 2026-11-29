@@ -68,6 +68,7 @@ const english = Object.freeze({
   "Sprache": "Language",
   "Ordner werden geladen …": "Loading folders…",
   "Keine Unterordner vorhanden.": "No subfolders available.",
+  "Alle Profile": "All profiles",
   "Letzte 14 Tage": "Last 14 days",
   "Lauf": "run",
   "Läufe": "runs",

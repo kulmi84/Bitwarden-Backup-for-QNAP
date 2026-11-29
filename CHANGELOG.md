@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.9
+
+- Der Sicherungsverlauf zeigt die Läufe aller Profile mit Profilnamen, neueste zuerst.
+
 ## 0.1.8
 
 - Benachrichtigungen laufen wie bei Google Calendar Backup über QuLog und die QTS-Benachrichtigungsregeln.

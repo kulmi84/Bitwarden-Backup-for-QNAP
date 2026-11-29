@@ -14,6 +14,7 @@ let activeProfile;
 let profileLoading = false;
 let language = 'de';
 let currentStatus;
+let currentRuns;
 let folderMessage;
 let folderCreateError;
 const staticText = [...document.querySelectorAll('[data-i18n]')].map(node => [node, node.textContent]);
@@ -39,7 +40,7 @@ function setLanguage(value) {
   if (folderMessage) folderMessage.node.textContent = t(folderMessage.text);
   if (folderCreateError) $('#folderCreateError').textContent = t(folderCreateError);
   if (showNotice.message) $('#notice').textContent = t(showNotice.message);
-  renderRuns.signature = undefined;
+  if (currentRuns) renderRuns(currentRuns);
   if (currentStatus) renderStatus(currentStatus);
 }
 
@@ -101,15 +102,15 @@ function formatDuration(startedAt, finishedAt) {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-function renderRuns(current) {
-  const runs = current.runs || [];
-  const signature = runs.map(run => run.startedAt).join('|');
+function renderRuns(runs) {
+  const signature = JSON.stringify([language, runs.map(run => [run.profileId, run.startedAt, run.profileName])]);
   if (signature === renderRuns.signature) return; // Geöffnete Einträge beim Abfragen nicht zuklappen.
   renderRuns.signature = signature;
   const open = new Set([...document.querySelectorAll('.run[open]')].map(item => item.dataset.key));
   const root = $('#runHistory');
   root.replaceChildren();
-  $('#runCount').textContent = t('Letzte 14 Tage') + ' · ' + runs.length + ' ' + t(runs.length === 1 ? 'Lauf' : 'Läufe');
+  $('#runCount').textContent = [t('Alle Profile'), t('Letzte 14 Tage'),
+    runs.length + ' ' + t(runs.length === 1 ? 'Lauf' : 'Läufe')].join(' · ');
   if (!runs.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -123,21 +124,23 @@ function renderRuns(current) {
     const kind = results.length && ok === results.length ? 'ok' : ok ? 'partial' : 'failed';
     const item = document.createElement('details');
     item.className = `run ${kind}`;
-    item.dataset.key = run.startedAt;
-    item.open = open.has(run.startedAt);
+    item.dataset.key = run.profileId + ':' + run.startedAt;
+    item.open = open.has(item.dataset.key);
     const summary = document.createElement('summary');
     const dot = document.createElement('span');
     dot.className = 'run-dot';
     dot.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
     text.className = 'run-text';
-    const when = document.createElement('strong');
+    const profile = document.createElement('strong');
+    profile.textContent = run.profileName;
+    const when = document.createElement('span');
     when.textContent = formatDateTime(run.finishedAt || run.startedAt);
     const meta = document.createElement('span');
     const duration = run.finishedAt ? formatDuration(run.startedAt, run.finishedAt) : '';
     meta.textContent = [t(run.trigger === 'schedule' ? 'Zeitplan' : 'Manuell'),
       ok + '/' + results.length + ' ' + t('erfolgreich'), duration].filter(Boolean).join(' · ');
-    text.append(when, meta);
+    text.append(profile, when, meta);
     summary.append(dot, text);
     item.appendChild(summary);
     const list = document.createElement('ul');
@@ -286,6 +289,11 @@ async function updateStatus() {
   renderStatus(status);
 }
 
+async function updateRuns() {
+  currentRuns = await request('/api/runs', {}, null);
+  renderRuns(currentRuns);
+}
+
 function renderStatus(status) {
   const latest = status.latest;
   $('#runState').textContent = t(status.operation || (status.ready ? 'Bereit' : 'Einrichtung erforderlich'));
@@ -313,7 +321,6 @@ function renderStatus(status) {
     return item;
   }));
   renderHistory(status);
-  renderRuns(status);
 }
 
 async function loadProfiles() {
@@ -342,7 +349,6 @@ async function selectProfile(id) {
     if (draft) select.add(new Option(t('Neues Profil'), 'new'));
     select.value = id;
     renderConfig(settings);
-    renderRuns.signature = undefined;
     $('#testConnection').disabled = draft;
     $('#testWarning').disabled = draft;
     await updateStatus();
@@ -362,11 +368,13 @@ async function selectProfile(id) {
 
 async function openApp() {
   const profiles = await loadProfiles();
-  await selectProfile(profiles[0].id);
+  await Promise.all([selectProfile(profiles[0].id), updateRuns()]);
   showView('app');
   $('#notice').classList.add('hidden');
   clearInterval(polling);
-  polling = setInterval(() => updateStatus().catch(error => showNotice(error.message, true)), 10000);
+  polling = setInterval(() => {
+    Promise.all([updateStatus(), updateRuns()]).catch(error => showNotice(error.message, true));
+  }, 10000);
 }
 
 $('#profileSelect').addEventListener('change', event => {
@@ -390,7 +398,7 @@ $('#settings').addEventListener('submit', async event => {
   try {
     const saved = await request('/api/config', { method: 'PUT', body: JSON.stringify(input) }, profile);
     await loadProfiles();
-    await selectProfile(saved.id);
+    await Promise.all([selectProfile(saved.id), updateRuns()]);
     showNotice('Einstellungen gespeichert.');
   } catch (error) { showNotice(error.message, true); }
   finally {

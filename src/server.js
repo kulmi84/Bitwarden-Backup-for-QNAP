@@ -204,7 +204,7 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/profiles', '/config', '/status', '/folders', '/create-folder', '/run', '/test-connection', '/test-warning']);
+const routes = new Set(['/profiles', '/config', '/status', '/runs', '/folders', '/create-folder', '/run', '/test-connection', '/test-warning']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -221,6 +221,18 @@ async function api(req, res, route) {
   }
   if (endpoint === 'GET /profiles') {
     return json(res, 200, profiles.map(({ id, name }) => ({ id, name })));
+  }
+  if (endpoint === 'GET /runs') {
+    const now = Date.now();
+    const runs = profiles.flatMap(({ id, name }) => {
+      try {
+        return recentRuns(loadRuns(profileDirectory(id)), now).map(run => ({ ...run, profileId: id, profileName: name }));
+      } catch {
+        return [];
+      }
+    });
+    runs.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+    return json(res, 200, runs);
   }
   if (endpoint === 'POST /folders') {
     const { path: folder } = await readBody(req);

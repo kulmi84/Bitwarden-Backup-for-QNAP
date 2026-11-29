@@ -292,7 +292,7 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
     await fs.writeFile(path.join(profileDir, 'scheduled.json'), JSON.stringify({ day: localDay(new Date()), pending: true }));
   }
   const trace = path.join(dir, 'cli-trace.txt');
-  await startServer(t, { ...env, BWB_TEST_TRACE: trace }, './test/fixture-cli.cjs');
+  const restarted = await startServer(t, { ...env, BWB_TEST_TRACE: trace }, './test/fixture-cli.cjs');
   const historyFiles = [dir, localState].map(root => path.join(root, 'run-history.json'));
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -305,6 +305,26 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
     assert.equal(run.complete, true);
     assert.equal(run.trigger, 'schedule');
   }
+  const oldDate = new Date(Date.now() - 15 * 86400000).toISOString();
+  const cloudHistory = JSON.parse(await fs.readFile(historyFiles[0], 'utf8'));
+  await fs.writeFile(historyFiles[0], JSON.stringify([
+    { ...cloudHistory[0], startedAt: oldDate, finishedAt: oldDate }, ...cloudHistory
+  ]));
+  const getRuns = async profile => {
+    const response = await fetch(restarted.base + '/api/runs', {
+      headers: { ...headers, 'X-BWB-Profile': profile }
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const combined = await getRuns('default');
+  assert.deepEqual(combined.map(run => [run.profileId, run.profileName, run.complete]), [
+    [localProfile.id, 'Lokal', true], ['default', 'Cloud', true]
+  ]);
+  assert.deepEqual(await getRuns(localProfile.id), combined);
+  assert.deepEqual(await getRuns('new'), combined);
+  await fs.writeFile(historyFiles[1], 'invalid JSON');
+  assert.deepEqual(await getRuns('new'), [combined[1]]);
   assert.equal(await fs.readFile(trace, 'utf8'), 'start user.test\ndone user.test\nstart user.local\ndone user.local\n');
   const cloudBytes = await fs.readFile(latest);
   const localBytes = await fs.readFile(path.join(localDir, LATEST));
