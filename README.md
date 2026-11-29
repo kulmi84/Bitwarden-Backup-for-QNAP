@@ -1,0 +1,32 @@
+
+# Bitwarden Backup for QNAP
+
+Bitwarden Backup sichert den synchronisierten Tresor täglich oder auf Knopfdruck als verschlüsselte KeePass-Datenbank auf einem QNAP NAS. Die KDBX 4 lässt sich mit dem separaten KeePass-Masterpasswort auch ohne Bitwarden oder Internetverbindung öffnen.
+
+Version **0.1.0** ist eine Testversion für den **QNAP TS-673A**, **x86_64** und **QTS 5.2.x**. Das QPKG enthält Node.js und die offizielle Bitwarden CLI. Die lokale deutsche Weboberfläche läuft über den QTS-Proxy mit eigener App-Anmeldung. Docker ist nicht erforderlich.
+
+- **Bitwarden:** EU-Cloud als Standard, optional eigener HTTPS-Server, persönliche API-Zugangsdaten und Verbindungstest.
+- **Sicherung:** Standardordner **/share/Sicherung/Bitwarden**, täglich **03:00 Uhr NAS-Zeit**, 30 Archive plus **Bitwarden_Latest.kdbx**. Der letzte gültige Stand bleibt bei einem fehlgeschlagenen Lauf erhalten.
+- **Inhalt:** Logins, sichere Notizen, Unterordner, Zusatzfelder, TOTP, Karten, Identitäten, Anhänge und sichtbare Organisationseinträge. Unterschiede zum Bitwarden-Original zeigt der Sicherungsverlauf an.
+- **Überwachung:** Die App öffnet jede erzeugte KDBX vor der Freigabe und vergleicht Einträge und Anhänge. Ein separater Watchdog öffnet die aktuelle Datei stündlich und warnt ab 26 Stunden. SMTP und QuLog melden Betriebsereignisse.
+
+## Einstieg
+
+1. Das x86_64-QPKG und die Prüfsumme aus den [GitHub-Releases](https://github.com/kulmi84/Bitwarden-Backup-for-QNAP/releases) laden.
+2. Die App gemäß der [Installationsanleitung](docs/INSTALLATION.md) einrichten und eine erste manuelle Sicherung starten.
+3. Das Archiv gemäß der [Wiederherstellungsanleitung](docs/WIEDERHERSTELLUNG.md) mit KeePass oder KeePassXC öffnen.
+
+Passkeys liegen, soweit von der CLI geliefert, verschlüsselt im Feld **Bitwarden JSON**. Eine native Passkey-Wiederherstellung in KeePass oder KeePassXC ist in 0.1.0 nicht implementiert. Die [Sicherheitsdokumentation](SECURITY.md) beschreibt außerdem Grenzen der lokalen Schlüsselverschlüsselung und des Sicherungsumfangs.
+
+## Entwicklung
+
+~~~sh
+npm ci --ignore-scripts
+npm test
+node src/auth.js
+npm start
+~~~
+
+Die Entwicklungsoberfläche ist unter **http://127.0.0.1:19885/BitwardenBackup/** erreichbar. Für echte CLI-Läufe ist Linux mit nutzbarem tmpfs/ramfs erforderlich. [Architektur und Build](docs/ENTWICKLUNG.md) beschreiben die übernommenen Komponenten und die Paketprüfung.
+
+Dieses unabhängige Community-Projekt baut auf der MIT-lizenzierten Vorlage [Google Calendar Backup for QNAP](https://github.com/kulmi84/Google-Calendar-Backup-for-QNAP) auf. Die Drittanbieter behalten ihre jeweiligen Lizenzen. [Drittanbieterhinweise](THIRD_PARTY_NOTICES.md)

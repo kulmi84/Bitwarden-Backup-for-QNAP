@@ -1,0 +1,1 @@
+PKG_PRE_REMOVE='/etc/init.d/BitwardenBackup.sh remove'

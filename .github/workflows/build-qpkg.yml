@@ -1,0 +1,108 @@
+
+name: QPKG bauen
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Anwendung und Abhängigkeiten prüfen
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --omit=dev --audit-level=high
+          npm test
+          test "$(node -p "require('./package.json').version")" = "$(sed -n 's/^QPKG_VER="\(.*\)"/\1/p' qpkg/qpkg.cfg)"
+
+      - name: QDK, ImageMagick und KeePassXC installieren
+        run: |
+          curl -fsSLo /tmp/qdk.deb https://github.com/qnap-dev/QDK/releases/download/v2.5.3/qdk_2.5.3_amd64.deb
+          echo '17b3841b7d4590a4ee025844ba583304b5e3c497d9fa8934d5175131d3908022  /tmp/qdk.deb' | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y /tmp/qdk.deb imagemagick keepassxc
+
+      - name: Unabhängige Wiederherstellung mit KeePassXC prüfen
+        run: |
+          node scripts/compatibility-fixture.js /tmp/compatibility.kdbx
+          printf '%s\n' 'Kuenstliches-KeePass-Testpasswort' | keepassxc-cli show -q -a Username /tmp/compatibility.kdbx 'Persönlich/Künstlicher Eintrag' | grep -Fx 'test-user'
+          printf '%s\n' 'Kuenstliches-KeePass-Testpasswort' | keepassxc-cli attachment-export -q /tmp/compatibility.kdbx 'Persönlich/Künstlicher Eintrag' fixture.bin /tmp/attachment.bin
+          printf '\x00\x01\xff' | cmp - /tmp/attachment.bin
+
+      - name: Linux-x86_64-Laufzeit und Bitwarden-Lizenz beziehen
+        run: |
+          archive=node-v22.23.3-linux-x64-glibc-217.tar.xz
+          curl -fsSLo "/tmp/$archive" "https://unofficial-builds.nodejs.org/download/release/v22.23.3/$archive"
+          echo "5473ba6774b3c631201a1d29fd4f1809fd927d2266894c544ca47f301eec15bf  /tmp/$archive" | sha256sum -c -
+          tar -xJf "/tmp/$archive" -C /tmp
+          node_bin="/tmp/node-v22.23.3-linux-x64-glibc-217/bin/node"
+          test "$("$node_bin" --version)" = v22.23.3
+          max_glibc="$(readelf --version-info "$node_bin" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)"
+          test "$(printf '%s\n' "$max_glibc" GLIBC_2.17 | sort -V | tail -1)" = GLIBC_2.17
+          cli_version="$(node -p "require('@bitwarden/cli/package.json').version")"
+          mkdir -m 700 /dev/shm/bwb-build-test
+          test "$(BITWARDENCLI_APPDATA_DIR=/dev/shm/bwb-build-test "$node_bin" node_modules/@bitwarden/cli/build/bw.js --version)" = "$cli_version"
+          curl -fsSLo /tmp/bitwarden-gpl.txt https://raw.githubusercontent.com/bitwarden/clients/44e7e9727ca78de9ca3e9a7ecea1f187165c8ce1/LICENSE_GPL.txt
+          echo "NODE_BIN=$node_bin" >> "$GITHUB_ENV"
+          echo "BITWARDEN_LICENSE=/tmp/bitwarden-gpl.txt" >> "$GITHUB_ENV"
+
+      - name: QPKG bauen und Inhalt prüfen
+        run: |
+          bash -n qpkg/shared/BitwardenBackup.sh
+          bash scripts/prepare-qdk-project.sh
+          sudo chown -R root:root build/BitwardenBackup
+          sudo qbuild --root build/BitwardenBackup --build-arch x86_64 --build-dir "$GITHUB_WORKSPACE/dist"
+          sudo chown -R "$(id -u):$(id -g)" dist
+          package="$(find dist -maxdepth 1 -name '*.qpkg' -print -quit)"
+          test -n "$package"
+          qbuild --query info "$package"
+          md5sum -c "$package.md5"
+          python3 scripts/verify-package.py "$package"
+          (cd dist && sha256sum "$(basename "$package")" > "$(basename "$package").sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BitwardenBackup-x86_64
+          path: |
+            dist/*.qpkg
+            dist/*.qpkg.sha256
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: bitwarden-backup-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BitwardenBackup-x86_64
+          path: dist
+      - name: Vorabversion veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Dieses Release existiert bereits."
+            exit 0
+          fi
+          gh release create "v$version" dist/*.qpkg dist/*.qpkg.sha256 \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Bitwarden Backup for QNAP $version" --notes-file "docs/releases/$version.md"

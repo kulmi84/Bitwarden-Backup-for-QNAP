@@ -1,0 +1,139 @@
+
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bitwarden Backup for QNAP</title>
+  <!-- styles -->
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="vault-logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="#fff" stroke="#dce2e8" stroke-width="2"/>
+  <path fill="#4285f4" d="M32 8 51 16v13c0 11-7 20-19 27-12-7-19-16-19-27V16z"/>
+  <path d="M26 28v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#fff" stroke-width="3"/>
+  <rect x="23" y="27" width="18" height="15" rx="3" fill="#fff"/>
+  <circle cx="32" cy="34" r="2.5" fill="#34a853"/>
+</svg></div>
+      <div><h1>Bitwarden Backup</h1><p>Bitwarden-Tresor lokal auf dem QNAP sichern</p></div>
+      <span class="qnap">QNAP</span>
+    </header>
+
+    <section id="notice" class="notice hidden" role="status"></section>
+    <section id="setup" class="card hidden narrow">
+      <h2>Ersteinrichtung</h2>
+      <p class="health-detail">Den Einrichtungscode erzeugst du einmalig auf dem NAS. Den Befehl findest du in der Installationsanleitung.</p>
+      <form id="setupForm">
+        <label>Einrichtungscode <input id="setupToken" required autocomplete="off" maxlength="64" spellcheck="false"></label>
+        <label>App-Passwort <input id="setupPassword" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+        <label>Passwort wiederholen <input id="setupPassword2" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+        <button type="submit">Einrichtung abschließen</button>
+      </form>
+    </section>
+    <section id="login" class="card hidden narrow">
+      <h2>Anmelden</h2>
+      <form id="loginForm">
+        <label>App-Passwort <input id="loginPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
+        <button type="submit">Anmelden</button>
+      </form>
+    </section>
+
+    <div id="app" class="layout hidden">
+      <div class="main-column">
+        <section class="status-row">
+          <div class="card status"><span>Status</span><strong id="runState">Bereit</strong></div>
+          <div class="card status"><span>Letzte erfolgreiche Sicherung</span><strong id="lastRun">Noch keine</strong></div>
+          <button id="runNow" class="primary" type="button">Jetzt sichern</button>
+        </section>
+        <section class="card">
+          <h2>Übersicht</h2>
+          <dl class="metrics">
+            <div><dt>Bitwarden</dt><dd id="connection">—</dd></div>
+            <div><dt>Nächste Sicherung</dt><dd id="nextRun">—</dd></div>
+            <div><dt>Einträge</dt><dd id="entries">—</dd></div>
+            <div><dt>Anhänge</dt><dd id="attachments">—</dd></div>
+            <div><dt>Vorhandene Archive</dt><dd id="archiveCount">—</dd></div>
+            <div><dt>Größe der letzten Sicherung</dt><dd id="fileSize">—</dd></div>
+            <div><dt>Integritätsprüfung</dt><dd id="integrity">—</dd></div>
+            <div><dt>Zielordner</dt><dd id="storageStatus">—</dd></div>
+          </dl>
+          <details id="warningBox" class="hidden"><summary>Hinweise zum Sicherungsumfang</summary><ul id="warnings" class="health-detail"></ul></details>
+        </section>
+        <form id="settings" autocomplete="off">
+          <section class="card">
+            <h2>Bitwarden und KeePass</h2>
+            <div class="settings-grid">
+              <label>Bitwarden-Server <input id="server" type="url" required></label>
+              <label>Persönliche API-Client-ID <input id="clientId" type="password" autocomplete="new-password"></label>
+              <label>Persönliches API-Client-Secret <input id="clientSecret" type="password" autocomplete="new-password"></label>
+              <label>Bitwarden-Masterpasswort <input id="masterPassword" type="password" autocomplete="new-password"></label>
+              <label>Separates KeePass-Masterpasswort <input id="kdbxPassword" type="password" minlength="14" autocomplete="new-password"></label>
+            </div>
+            <p class="health-detail">Leere Zugangsdatenfelder behalten den gespeicherten Wert.</p>
+            <button id="testConnection" class="secondary" type="button">Gespeicherte Verbindung testen</button>
+          </section>
+          <section class="card">
+            <h2>Sicherung</h2>
+            <div class="backup-grid">
+              <label for="targetDir" class="target-label">Zielordner
+                <span class="folder-input">
+                  <input id="targetDir" required placeholder="/share/Sicherung/Bitwarden">
+                  <button id="browseTarget" class="secondary browse" type="button">Durchsuchen…</button>
+                </span>
+              </label>
+              <label>Täglich um <input id="schedule" type="time" required></label>
+              <label>Archive aufbewahren <input id="retention" type="number" min="1" max="3650" required></label>
+            </div>
+            <label class="checkbox"><input id="enabled" type="checkbox"> Täglich automatisch sichern</label>
+          </section>
+          <section class="card">
+            <h2>E-Mail-Benachrichtigungen</h2>
+            <div class="settings-grid">
+              <label>SMTP-Server <input id="smtpHost"></label>
+              <label>Port <input id="smtpPort" type="number" min="1" max="65535" required></label>
+              <label>Verschlüsselung <select id="smtpMode"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
+              <label>SMTP-Benutzername <input id="smtpUser" autocomplete="off"></label>
+              <label>SMTP-Passwort <input id="smtpPassword" type="password" autocomplete="new-password"></label>
+              <label>Absender <input id="smtpFrom" type="email"></label>
+              <label>Empfänger <input id="smtpTo" type="email"></label>
+            </div>
+            <label class="checkbox"><input id="smtpEnabled" type="checkbox"> Bei Sicherungsfehlern und Watchdog-Warnungen benachrichtigen</label>
+            <label class="checkbox"><input id="notifySuccess" type="checkbox"> Auch erfolgreiche Sicherungen melden</label>
+            <button id="testMail" class="secondary" type="button">Test-E-Mail senden</button>
+          </section>
+          <div class="save-row"><button id="save" class="primary" type="submit">Einstellungen speichern</button></div>
+        </form>
+        <details class="card">
+          <summary>Fehlerhistorie <span id="errorCount"></span></summary>
+          <p class="health-detail">Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.</p>
+          <div id="errorHistory" class="health-detail">Noch keine Fehler protokolliert.</div>
+        </details>
+        <footer class="health-detail"><span id="version"></span><button id="logout" class="quiet" type="button">Abmelden</button></footer>
+      </div>
+      <aside class="card history-panel" aria-labelledby="runHistoryTitle">
+        <h2 id="runHistoryTitle">Sicherungsverlauf</h2>
+        <p id="runCount" class="health-detail"></p>
+        <div id="runHistory" class="run-list"><div class="empty">Verlauf wird geladen …</div></div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="folderDialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="folderTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><h2 id="folderTitle">Zielordner auswählen</h2><p>Freigaben und Ordner auf diesem QNAP</p></div>
+        <button id="closeFolders" class="icon-button" type="button" aria-label="Schließen">×</button>
+      </div>
+      <div class="folder-path"><button id="folderUp" class="quiet" type="button">← Zurück</button><code id="folderCurrent">/share</code></div>
+      <div id="folderList" class="folder-list"></div>
+      <div class="modal-actions">
+        <button id="cancelFolder" class="quiet" type="button">Abbrechen</button>
+        <button id="chooseFolder" class="primary" type="button" disabled>Diesen Ordner verwenden</button>
+      </div>
+    </div>
+  </div>
+  <!-- script -->
+</body>
+</html>

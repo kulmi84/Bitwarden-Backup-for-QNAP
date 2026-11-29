@@ -1,0 +1,25 @@
+{
+  "name": "bitwarden-backup-for-qnap",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@bitwarden/cli": "2026.11.1",
+    "hash-wasm": "4.13.0",
+    "kdbxweb": "2.1.1",
+    "nodemailer": "10.6.1"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "0.8.15",
+    "multer": "2.5.0",
+    "node-forge": "1.4.4",
+    "tmp": "0.2.7"
+  }
+}
