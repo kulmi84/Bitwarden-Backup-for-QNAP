@@ -1,6 +1,11 @@
 
 # Änderungen
 
+## 0.1.4
+
+- QTS-Paketsymbole mit 256 × 256 Pixeln und geglätteten Kanten.
+- SSH-Befehl zur Ersteinrichtung direkt in der App, mit Kopierfunktion und verständlicheren Fehlermeldungen.
+
 ## 0.1.3
 
 - Deutsch und Englisch in der Weboberfläche, einschließlich Anmeldebildschirm, Dashboard, Verlauf und Meldungen.

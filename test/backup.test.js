@@ -227,8 +227,13 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.equal((await get('/api/config')).status, 401);
   assert.equal((await fetch(base + '/api/session')).status, 403);
   assert.equal((await fetch(base + '/api/session', { headers: { ...headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  const weakPassword = await fetch(base + '/api/setup', {
+    method: 'POST', headers, body: JSON.stringify({ token, password: 'short' })
+  });
+  assert.equal(weakPassword.status, 400);
+  assert.equal((await weakPassword.json()).error, 'Das App-Passwort muss 14 bis 256 Zeichen haben.');
   const signup = await fetch(base + '/api/setup', {
-    method: 'POST', headers, body: JSON.stringify({ token, password: 'synthetic-admin-password' })
+    method: 'POST', headers, body: JSON.stringify({ token: ' ' + token.toUpperCase() + ' ', password: 'synthetic-admin-password' })
   });
   assert.equal(signup.status, 200);
   const cookie = signup.headers.get('set-cookie');
@@ -326,6 +331,20 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   await assert.rejects(inspectBackup(localBytes, password));
   const localArchive = await archives(localDir);
   for (const prefix of ['Taeglich', 'Woechentlich', 'Monatlich', 'Jaehrlich']) assert.equal(localArchive[prefix].length, 1);
+});
+
+test('Ein abgelaufener Einrichtungscode erhält eine gezielte Meldung', async t => {
+  const dir = await temporary(t);
+  const token = randomBytes(32).toString('hex');
+  await fs.writeFile(path.join(dir, 'setup.json'), JSON.stringify({ token, expires: Date.now() - 1 }));
+  const app = await startServer(t, { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '0' });
+  const response = await fetch(app.base + '/api/setup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' },
+    body: JSON.stringify({ token, password: 'synthetic-admin-password' })
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'Einrichtungscode ungültig oder abgelaufen. Erzeuge auf dem NAS einen neuen Code.');
+  await assert.rejects(fs.stat(path.join(dir, 'admin.json')), { code: 'ENOENT' });
 });
 
 test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung migriert', async t => {

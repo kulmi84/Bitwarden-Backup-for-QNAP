@@ -338,16 +338,36 @@ $('#addProfile').addEventListener('click', () => {
   selectProfile('new').catch(error => showNotice(error.message, true));
 });
 
+$('#copySetupCommand').addEventListener('click', async () => {
+  const command = $('#setupCommand');
+  try {
+    await navigator.clipboard.writeText(command.textContent);
+    showNotice('Befehl kopiert.');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(command);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    showNotice('Befehl markiert. Drücke Strg+C zum Kopieren.');
+  }
+});
+
 for (const type of ['setup', 'login']) {
   $('#' + type + 'Form').addEventListener('submit', async event => {
     event.preventDefault();
     const password = $('#' + type + 'Password').value;
+    const token = type === 'setup' ? $('#setupToken').value.trim() : '';
+    if (type === 'setup' && !/^[0-9a-f]{64}$/i.test(token)) {
+      $('#setupToken').focus();
+      return showNotice('Gib den 64-stelligen Code ein, den der SSH-Befehl ausgegeben hat.', true);
+    }
     if (type === 'setup' && password !== $('#setupPassword2').value) {
       return showNotice('Die Passwörter stimmen nicht überein.', true);
     }
     try {
       await request('/api/' + type, {
-        method: 'POST', body: JSON.stringify({ password, token: $('#setupToken').value.trim() })
+        method: 'POST', body: JSON.stringify({ password, token })
       });
       $('#' + type + 'Form').reset();
       await openApp();

@@ -10,15 +10,17 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.3_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.3_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.4_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.4_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
-3. Über eine Administrator-Shell auf dem NAS einen 30 Minuten gültigen Einrichtungscode erzeugen.
+3. In QTS unter **Systemsteuerung → Netzwerk und Dateidienste → Telnet/SSH** die SSH-Verbindung erlauben. In Windows PowerShell `ssh BENUTZER@NAS-IP` ausführen. Ersetze die Platzhalter durch dein QTS-Administratorkonto und die lokale NAS-Adresse. Wähle im Menü **Console Management** bei Bedarf den Punkt zum Verlassen und bestätige den Wechsel zur Shell. [QNAP-Anleitung zu SSH](https://www.qnap.com/en/how-to/faq/article/how-do-i-access-my-qnap-nas-using-ssh)
+
+   Führe in der NAS-Shell diesen Befehl aus.
 
    ~~~sh
    /etc/init.d/BitwardenBackup.sh setup-token
    ~~~
 
-4. Die App über das QTS-Desktop-Symbol öffnen. Einrichtungscode und App-Passwort eingeben.
+4. Die App über das QTS-Desktop-Symbol öffnen. Kopiere den ausgegebenen 64-stelligen Einmalcode in das Feld **Einrichtungscode**. Er gilt 30 Minuten. Unter **App-Passwort** legst du ein eigenes Passwort mit mindestens 14 Zeichen für die Backup-App fest. Wenn der Code abgelaufen ist, führe den Befehl erneut aus.
 5. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
 6. Optional SMTP einrichten und speichern. Port 587 mit STARTTLS oder Port 465 mit direktem TLS sind übliche Einstellungen. Die Test-E-Mail prüft die Übergabe an den SMTP-Server. Die Zustellung lässt sich im Postfach prüfen.
 

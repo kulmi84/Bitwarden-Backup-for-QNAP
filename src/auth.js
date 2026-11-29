@@ -52,7 +52,7 @@ function authorize(req, res, input, setup) {
   if (setup) {
     const pending = readJson(setupFile);
     if (!pending || Date.now() > pending.expires || typeof input.token !== 'string' ||
-        !equals(input.token, pending.token)) return reject();
+        !equals(input.token.trim().toLowerCase(), pending.token)) return reject();
     const salt = randomBytes(16).toString('hex');
     const verifier = scryptSync(password, salt, 32).toString('hex');
     atomicJson(authFile, { salt, verifier });

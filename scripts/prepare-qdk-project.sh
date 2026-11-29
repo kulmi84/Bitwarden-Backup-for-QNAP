@@ -23,6 +23,9 @@ cp "$BITWARDEN_LICENSE" "$OUT/shared/app/BITWARDEN-GPL-LICENSE"
 cp "$NODE_BIN" "$OUT/x86_64/bin/node"
 chmod 755 "$OUT/shared/BitwardenBackup.sh" "$OUT/x86_64/bin/node"
 
-convert -background none "$ROOT/qpkg/logo.svg" -resize 64x64 "$OUT/icons/BitwardenBackup.png"
-convert -background none "$ROOT/qpkg/logo.svg" -resize 80x80 "$OUT/icons/BitwardenBackup_80.png"
-convert "$OUT/icons/BitwardenBackup.png" -colorspace Gray "$OUT/icons/BitwardenBackup_gray.png"
+# Match the 256 px package icons used by Google Calendar Backup. Render the
+# vector at higher density before downsampling, so QTS can scale it at HiDPI.
+convert -background none -density 384 "$ROOT/qpkg/logo.svg" -resize 256x256 -strip \
+    "PNG32:$OUT/icons/BitwardenBackup.png"
+cp "$OUT/icons/BitwardenBackup.png" "$OUT/icons/BitwardenBackup_80.png"
+convert "$OUT/icons/BitwardenBackup.png" -colorspace Gray -strip "PNG32:$OUT/icons/BitwardenBackup_gray.png"
