@@ -20,7 +20,7 @@ payload = package[script + control:script + control + data]
 icons = [".qpkg_icon.gif", ".qpkg_icon_80.gif", ".qpkg_icon_gray.gif"]
 required = [
     "BitwardenBackup.sh", "bin/node", *icons,
-    "app/src/server.js", "app/src/watchdog.js", "app/src/auth.js",
+    "app/src/server.js", "app/src/watchdog.js", "app/src/qts-auth.js",
     "app/src/bitwarden.js", "app/src/kdbx.js", "app/src/archives.js",
     "app/src/targets.js", "app/src/schedule.js", "app/src/i18n.js", "app/public/index.html",
     "app/node_modules/@bitwarden/cli/build/bw.js",

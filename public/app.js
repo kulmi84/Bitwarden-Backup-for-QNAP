@@ -70,7 +70,7 @@ async function request(url, options = {}, profile = activeProfile) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && !['/api/login', '/api/setup'].includes(url)) showView('login');
+    if (response.status === 403 || response.status === 503) showView('access');
     throw new Error(body.error || 'HTTP ' + response.status);
   }
   return body;
@@ -220,7 +220,7 @@ async function loadFolders(folder = '/share') {
 
 
 function showView(view) {
-  for (const id of ['setup', 'login', 'app']) $('#' + id).classList.toggle('hidden', view !== id);
+  for (const id of ['access', 'app']) $('#' + id).classList.toggle('hidden', view !== id);
   if (view !== 'app') {
     clearInterval(polling);
     closeFolders();
@@ -308,7 +308,7 @@ async function selectProfile(id) {
     renderRuns.signature = undefined;
     $('#testConnection').disabled = draft;
     $('#testMail').disabled = draft;
-    await updateStatus().catch(error => showNotice(error.message, true));
+    await updateStatus();
   } catch (error) {
     select.value = previous || '';
     throw error;
@@ -327,6 +327,7 @@ async function openApp() {
   const profiles = await loadProfiles();
   await selectProfile(profiles[0].id);
   showView('app');
+  $('#notice').classList.add('hidden');
   clearInterval(polling);
   polling = setInterval(() => updateStatus().catch(error => showNotice(error.message, true)), 10000);
 }
@@ -337,43 +338,6 @@ $('#profileSelect').addEventListener('change', event => {
 $('#addProfile').addEventListener('click', () => {
   selectProfile('new').catch(error => showNotice(error.message, true));
 });
-
-$('#copySetupCommand').addEventListener('click', async () => {
-  const command = $('#setupCommand');
-  try {
-    await navigator.clipboard.writeText(command.textContent);
-    showNotice('Befehl kopiert.');
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(command);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    showNotice('Befehl markiert. Drücke Strg+C zum Kopieren.');
-  }
-});
-
-for (const type of ['setup', 'login']) {
-  $('#' + type + 'Form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const password = $('#' + type + 'Password').value;
-    const token = type === 'setup' ? $('#setupToken').value.trim() : '';
-    if (type === 'setup' && !/^[0-9a-f]{64}$/i.test(token)) {
-      $('#setupToken').focus();
-      return showNotice('Gib den 64-stelligen Code ein, den der SSH-Befehl ausgegeben hat.', true);
-    }
-    if (type === 'setup' && password !== $('#setupPassword2').value) {
-      return showNotice('Die Passwörter stimmen nicht überein.', true);
-    }
-    try {
-      await request('/api/' + type, {
-        method: 'POST', body: JSON.stringify({ password, token })
-      });
-      $('#' + type + 'Form').reset();
-      await openApp();
-    } catch (error) { showNotice(error.message, true); }
-  });
-}
 
 $('#settings').addEventListener('submit', async event => {
   event.preventDefault();
@@ -446,14 +410,16 @@ for (const selector of ['#closeFolders', '#cancelFolder']) $(selector).addEventL
 $('#folderDialog').addEventListener('click', event => { if (event.target === $('#folderDialog')) closeFolders(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeFolders(); });
 
-$('#logout').addEventListener('click', async () => {
+async function openWithQtsAccess() {
+  const retry = $('#retryAccess');
+  retry.disabled = true;
   try {
-    await request('/api/logout', { method: 'POST', body: '{}' });
-    showView('login');
-  } catch (error) { showNotice(error.message, true); }
-});
+    await openApp();
+  } catch (error) {
+    showView('access');
+    showNotice(error.message, true);
+  } finally { retry.disabled = false; }
+}
 
-request('/api/session').then(session => {
-  if (session.signedIn) return openApp();
-  showView(session.configured ? 'login' : 'setup');
-}).catch(error => showNotice(error.message, true));
+$('#retryAccess').addEventListener('click', openWithQtsAccess);
+void openWithQtsAccess();

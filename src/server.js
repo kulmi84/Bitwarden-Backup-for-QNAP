@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { randomBytes, randomUUID } = require('node:crypto');
-const auth = require('./auth');
+const { verifyQtsAdmin } = require('./qts-auth');
 const { DEFAULT_PROFILE, loadConfig, newProfile, profileDirectory, saveConfig, qnapMode, secretNames,
   readJson, atomicJson } = require('./config');
 const { archiveIndex, archives, periods, validRetention } = require('./archives');
@@ -224,7 +224,7 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/session', '/setup', '/login', '/logout', '/profiles', '/config', '/status', '/folders', '/run', '/test-connection', '/test-mail']);
+const routes = new Set(['/profiles', '/config', '/status', '/folders', '/run', '/test-connection', '/test-mail']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -234,24 +234,14 @@ async function api(req, res, route) {
   if (req.method !== 'GET' && qnapMode && !/^https:\/\//.test(req.headers.origin || '')) {
     return json(res, 403, { error: 'Öffne die App über eine HTTPS-Verbindung zu QTS.' });
   }
-  if (endpoint === 'GET /session') return json(res, 200, { configured: auth.configured(), signedIn: auth.signedIn(req) });
-  if (endpoint === 'POST /setup' || endpoint === 'POST /login') {
-    const setup = route === '/setup';
-    const code = auth.authorize(req, res, await readBody(req), setup);
-    if (code === 200) return json(res, code, { signedIn: true });
-    const messages = {
-      400: 'Das App-Passwort muss 14 bis 256 Zeichen haben.',
-      401: setup ? 'Einrichtungscode ungültig oder abgelaufen. Erzeuge auf dem NAS einen neuen Code.' : 'App-Passwort ungültig.',
-      409: 'Die App ist bereits eingerichtet. Lade die Seite neu und melde dich an.',
-      429: 'Zu viele Anmeldeversuche. Bitte kurz warten.'
-    };
-    return json(res, code, { error: messages[code] });
+  let allowed;
+  try {
+    allowed = qnapMode ? await verifyQtsAdmin(req) :
+      /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host || '');
+  } catch {
+    return json(res, 503, { error: 'Die QTS-Anmeldung konnte nicht geprüft werden. Versuche es erneut.' });
   }
-  if (!auth.signedIn(req)) return json(res, 401, { error: 'Bitte anmelden.' });
-  if (endpoint === 'POST /logout') {
-    auth.logout(req, res);
-    return json(res, 200, { signedIn: false });
-  }
+  if (!allowed) return json(res, 403, { error: 'Öffne Bitwarden Backup vom QTS-Desktop mit einem Administratorkonto.' });
   if (endpoint === 'GET /profiles') {
     return json(res, 200, profiles.map(({ id, name }) => ({ id, name })));
   }

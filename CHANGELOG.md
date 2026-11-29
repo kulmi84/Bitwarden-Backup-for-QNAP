@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.5
+
+- Bitwarden Backup öffnet sich über die bestehende QTS-Administratoranmeldung direkt bei den Sicherungsprofilen.
+
 ## 0.1.4
 
 - QTS-Paketsymbole mit 256 × 256 Pixeln und geglätteten Kanten.

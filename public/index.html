@@ -30,27 +30,10 @@
     </header>
 
     <section id="notice" class="notice hidden" role="status"></section>
-    <section id="setup" class="card hidden narrow">
-      <h2><span data-i18n>Ersteinrichtung</span></h2>
-      <p class="health-detail"><span data-i18n>Verbinde dich per SSH mit deinem QNAP als Administrator und führe diesen Befehl auf dem NAS aus.</span></p>
-      <div class="setup-command">
-        <code id="setupCommand">/etc/init.d/BitwardenBackup.sh setup-token</code>
-        <button id="copySetupCommand" class="secondary" type="button"><span data-i18n>Befehl kopieren</span></button>
-      </div>
-      <p id="setupCodeHelp" class="health-detail"><span data-i18n>Kopiere den ausgegebenen 64-stelligen Code in das Feld unten. Er ist 30 Minuten gültig.</span></p>
-      <form id="setupForm">
-        <label><span data-i18n>Einrichtungscode</span> <input id="setupToken" required autocomplete="off" autocapitalize="none" maxlength="128" spellcheck="false" aria-describedby="setupCodeHelp"></label>
-        <label><span data-i18n>App-Passwort</span> <input id="setupPassword" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
-        <label><span data-i18n>Passwort wiederholen</span> <input id="setupPassword2" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
-        <button type="submit"><span data-i18n>Einrichtung abschließen</span></button>
-      </form>
-    </section>
-    <section id="login" class="card hidden narrow">
-      <h2><span data-i18n>Anmelden</span></h2>
-      <form id="loginForm">
-        <label><span data-i18n>App-Passwort</span> <input id="loginPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
-        <button type="submit"><span data-i18n>Anmelden</span></button>
-      </form>
+    <section id="access" class="card hidden narrow">
+      <h2><span data-i18n>QTS-Zugang erforderlich</span></h2>
+      <p class="health-detail"><span data-i18n>Melde dich in QTS als Administrator an und öffne Bitwarden Backup vom QTS-Desktop.</span></p>
+      <button id="retryAccess" class="primary" type="button"><span data-i18n>Zugang erneut prüfen</span></button>
     </section>
 
     <div id="app" class="layout hidden">
@@ -141,7 +124,7 @@
           <p class="health-detail"><span data-i18n>Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.</span></p>
           <div id="errorHistory" class="health-detail"><span data-i18n>Noch keine Fehler protokolliert.</span></div>
         </details>
-        <footer class="health-detail"><span id="version"></span><button id="logout" class="quiet" type="button"><span data-i18n>Abmelden</span></button></footer>
+        <footer class="health-detail"><span id="version"></span></footer>
       </div>
       <aside class="card history-panel" data-profile-status aria-labelledby="runHistoryTitle">
         <h2 id="runHistoryTitle"><span data-i18n>Sicherungsverlauf</span></h2>

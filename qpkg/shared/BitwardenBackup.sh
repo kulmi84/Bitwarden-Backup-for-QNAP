@@ -94,7 +94,6 @@ case "$1" in
     stop) stop_service ;;
     restart) stop_service && start_service ;;
     watchdog) "$NODE_BIN" "$APP/src/watchdog.js" ;;
-    setup-token) "$NODE_BIN" "$APP/src/auth.js" ;;
     remove) watchdog_cron remove ;;
-    *) echo "Usage: $0 {start|stop|restart|watchdog|setup-token|remove}"; exit 1 ;;
+    *) echo "Usage: $0 {start|stop|restart|watchdog|remove}"; exit 1 ;;
 esac

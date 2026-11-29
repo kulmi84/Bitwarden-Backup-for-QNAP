@@ -1,6 +1,6 @@
 {
   "name": "bitwarden-backup-for-qnap",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@bitwarden/cli": "2026.11.1",
+    "@xmldom/xmldom": "0.8.15",
     "hash-wasm": "4.13.0",
     "kdbxweb": "2.1.1",
     "nodemailer": "10.6.1"

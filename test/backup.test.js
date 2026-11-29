@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const http = require('node:http');
 const { createCipheriv, randomBytes, randomUUID } = require('node:crypto');
 const { tmpdir } = require('node:os');
 const { test } = require('node:test');
@@ -216,30 +217,19 @@ async function startServer(t, env, preload) {
 test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fällige Sicherungen nacheinander', async t => {
   const dir = await temporary(t);
   const env = { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '0' };
-  const tokenProcess = spawn(process.execPath, ['src/auth.js'], { env });
-  const [code] = await once(tokenProcess, 'close');
-  assert.equal(code, 0);
-  const { token } = JSON.parse(await fs.readFile(path.join(dir, 'setup.json'), 'utf8'));
   const app = await startServer(t, env);
   const { base } = app;
   const headers = { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' };
   const get = route => fetch(base + route, { headers });
-  assert.equal((await get('/api/config')).status, 401);
-  assert.equal((await fetch(base + '/api/session')).status, 403);
-  assert.equal((await fetch(base + '/api/session', { headers: { ...headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
-  const weakPassword = await fetch(base + '/api/setup', {
-    method: 'POST', headers, body: JSON.stringify({ token, password: 'short' })
+  assert.equal((await fetch(base + '/api/config')).status, 403);
+  assert.equal((await fetch(base + '/api/config', { headers: { ...headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  const mismatchedHost = await new Promise((resolve, reject) => {
+    http.get(base + '/api/config', { headers: { ...headers, Host: 'external.example.test' } }, response => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
   });
-  assert.equal(weakPassword.status, 400);
-  assert.equal((await weakPassword.json()).error, 'Das App-Passwort muss 14 bis 256 Zeichen haben.');
-  const signup = await fetch(base + '/api/setup', {
-    method: 'POST', headers, body: JSON.stringify({ token: ' ' + token.toUpperCase() + ' ', password: 'synthetic-admin-password' })
-  });
-  assert.equal(signup.status, 200);
-  const cookie = signup.headers.get('set-cookie');
-  assert.match(cookie, /HttpOnly; SameSite=Strict/);
-  headers.Cookie = cookie.split(';')[0];
-  await assert.rejects(fs.stat(path.join(dir, 'setup.json')), { code: 'ENOENT' });
+  assert.equal(mismatchedHost, 403);
   const settings = await (await get('/config')).json();
   assert.equal(settings.server, 'https://vault.bitwarden.eu');
   assert.equal(settings.notificationLanguage, 'de');
@@ -299,9 +289,6 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.equal((await once(stale, 'close'))[0], 0);
   state = JSON.parse(await fs.readFile(path.join(dir, 'watchdog-state.json')));
   assert.match(state.warning, /26 Stunden/);
-  await fetch(base + '/api/logout', { method: 'POST', headers, body: '{}' });
-  assert.equal((await get('/api/status')).status, 401);
-
   await app.stop();
   // Starte mit zwei demselben Tag zugeordneten Aufträgen, die der Dienst vor dem Neustart eingereiht hat.
   const localState = path.join(dir, 'profiles', localProfile.id);
@@ -333,17 +320,28 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   for (const prefix of ['Taeglich', 'Woechentlich', 'Monatlich', 'Jaehrlich']) assert.equal(localArchive[prefix].length, 1);
 });
 
-test('Ein abgelaufener Einrichtungscode erhält eine gezielte Meldung', async t => {
+test('QTS-Administratorstatus schützt Lese- und Schreibzugriffe', async t => {
   const dir = await temporary(t);
-  const token = randomBytes(32).toString('hex');
-  await fs.writeFile(path.join(dir, 'setup.json'), JSON.stringify({ token, expires: Date.now() - 1 }));
-  const app = await startServer(t, { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '0' });
-  const response = await fetch(app.base + '/api/setup', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' },
-    body: JSON.stringify({ token, password: 'synthetic-admin-password' })
+  const env = { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '1' };
+  const app = await startServer(t, env, './test/fixture-qts.cjs');
+  const headers = { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' };
+  const get = Cookie => fetch(app.base + '/api/profiles', { headers: { ...headers, ...(Cookie ? { Cookie } : {}) } });
+  assert.equal((await get()).status, 403);
+  assert.equal((await get('__Host-BitwardenBackup=old-app-session')).status, 403);
+  assert.equal((await get('NAS_USER=administrator; NAS_SID=expired')).status, 403);
+  assert.equal((await get('NAS_USER=member; NAS_SID=member-session')).status, 403);
+  const Cookie = 'NAS_USER=administrator; NAS_SID=admin-session';
+  const profiles = await get(Cookie);
+  assert.equal(profiles.status, 200);
+  assert.equal(profiles.headers.get('set-cookie'), null);
+  assert.deepEqual(await profiles.json(), [{ id: 'default', name: 'Bitwarden' }]);
+  const run = additional => fetch(app.base + '/api/run', {
+    method: 'POST', headers: { ...headers, Cookie, ...additional }, body: '{}'
   });
-  assert.equal(response.status, 401);
-  assert.equal((await response.json()).error, 'Einrichtungscode ungültig oder abgelaufen. Erzeuge auf dem NAS einen neuen Code.');
+  assert.equal((await run({ Origin: 'http://nas.example.test' })).status, 403);
+  assert.equal((await run({ Origin: 'https://nas.example.test', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  // An administrator reaches normal input validation without a separate app session.
+  assert.equal((await run({ Origin: 'https://nas.example.test' })).status, 400);
   await assert.rejects(fs.stat(path.join(dir, 'admin.json')), { code: 'ENOENT' });
 });
 

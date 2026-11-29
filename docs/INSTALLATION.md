@@ -6,25 +6,17 @@
 - TS-673A mit QTS 5.2.x und x86_64, Administratorzugriff für die manuelle Installation sowie QTS über HTTPS mit vertrauenswürdigem Zertifikat.
 - Eine QTS-Freigabe mit beschränkten Zugriffsrechten, standardmäßig **Sicherung**. Der Unterordner **Bitwarden** wird beim ersten Lauf erstellt.
 - Eine persönliche Bitwarden-API-Client-ID und das Client-Secret aus den Kontoeinstellungen. Für den Zugriff wird zusätzlich das Bitwarden-Masterpasswort benötigt. [Persönlicher Bitwarden-API-Schlüssel](https://bitwarden.com/help/personal-api-key/)
-- Ein separates starkes KeePass-Masterpasswort und ein eigenes App-Passwort. Beide benötigen mindestens 14 Zeichen.
+- Ein separates starkes KeePass-Masterpasswort mit mindestens 14 Zeichen.
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.4_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.4_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.5_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.5_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
-3. In QTS unter **Systemsteuerung → Netzwerk und Dateidienste → Telnet/SSH** die SSH-Verbindung erlauben. In Windows PowerShell `ssh BENUTZER@NAS-IP` ausführen. Ersetze die Platzhalter durch dein QTS-Administratorkonto und die lokale NAS-Adresse. Wähle im Menü **Console Management** bei Bedarf den Punkt zum Verlassen und bestätige den Wechsel zur Shell. [QNAP-Anleitung zu SSH](https://www.qnap.com/en/how-to/faq/article/how-do-i-access-my-qnap-nas-using-ssh)
+3. Über HTTPS in QTS als Administrator anmelden und **Bitwarden Backup** vom QTS-Desktop öffnen. Die App zeigt direkt das Sicherungsprofil.
+4. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
+5. Optional SMTP einrichten und speichern. Port 587 mit STARTTLS oder Port 465 mit direktem TLS sind übliche Einstellungen. Die Test-E-Mail prüft die Übergabe an den SMTP-Server. Die Zustellung lässt sich im Postfach prüfen.
 
-   Führe in der NAS-Shell diesen Befehl aus.
-
-   ~~~sh
-   /etc/init.d/BitwardenBackup.sh setup-token
-   ~~~
-
-4. Die App über das QTS-Desktop-Symbol öffnen. Kopiere den ausgegebenen 64-stelligen Einmalcode in das Feld **Einrichtungscode**. Er gilt 30 Minuten. Unter **App-Passwort** legst du ein eigenes Passwort mit mindestens 14 Zeichen für die Backup-App fest. Wenn der Code abgelaufen ist, führe den Befehl erneut aus.
-5. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
-6. Optional SMTP einrichten und speichern. Port 587 mit STARTTLS oder Port 465 mit direktem TLS sind übliche Einstellungen. Die Test-E-Mail prüft die Übergabe an den SMTP-Server. Die Zustellung lässt sich im Postfach prüfen.
-
-Die Auswahl **Sprache** steht vor und nach der Anmeldung zur Verfügung. Der Browser merkt sich die Sprache der Weboberfläche. Die **Sprache der E-Mails** wird pro Sicherungsprofil gespeichert.
+Der Browser merkt sich die über **Sprache** gewählte Sprache der Weboberfläche. Die **Sprache der E-Mails** wird pro Sicherungsprofil gespeichert.
 
 ## Betrieb, Update und Deinstallation
 
@@ -49,7 +41,7 @@ Unter **Sicherung → Aufbewahrung** legst du die Anzahl je Stufe fest. Beim nä
 
 ## Abnahme auf dem NAS
 
-- Den QTS-Desktop-Link im HTTPS-Kontext öffnen und die Einrichtung durchspielen.
+- Den QTS-Desktop-Link über HTTPS als Administrator öffnen und prüfen, ob das Sicherungsprofil direkt erscheint. Danach den Aufruf mit einem QTS-Benutzer ohne Administratorrechte prüfen.
 - Während eines manuellen Laufs eine zweite Sicherung auslösen. Die App muss den zweiten Start abweisen.
 - Das Archiv mit einer unabhängigen KeePass-Anwendung öffnen und mehrere Einträge und Anhänge prüfen.
 - NAS neu starten, Dienst und einmalige Cronzeile prüfen sowie einen geplanten Lauf beobachten.
