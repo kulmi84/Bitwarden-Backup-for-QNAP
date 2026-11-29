@@ -22,7 +22,7 @@ required = [
     "BitwardenBackup.sh", "bin/node", *icons,
     "app/src/server.js", "app/src/watchdog.js",
     "app/src/bitwarden.js", "app/src/kdbx.js", "app/src/archives.js",
-    "app/src/targets.js", "app/src/schedule.js", "app/src/i18n.js", "app/public/index.html",
+    "app/src/targets.js", "app/src/schedule.js", "app/src/i18n.js", "app/src/folders.js", "app/public/index.html",
     "app/node_modules/@bitwarden/cli/build/bw.js",
     "app/node_modules/kdbxweb/dist/kdbxweb.js",
     "app/NODEJS-LICENSE", "app/BITWARDEN-GPL-LICENSE", "app/THIRD_PARTY_NOTICES.md",

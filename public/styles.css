@@ -76,6 +76,10 @@ summary { cursor: pointer; font-weight: 700; }
 .folder-icon { color: #f5b400; font-size: 18px; transform: rotate(180deg); }
 .folder-arrow { color: #8b96a1; font-size: 24px; font-weight: 400; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.modal-actions { flex-wrap: wrap; }
+#newFolder { margin-right: auto; }
+.folder-create { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 18px; }
+#folderCreateError { grid-column: 1 / -1; color: var(--red); margin: 0; overflow-wrap: anywhere; font-size: 13px; }
 @media (max-width: 720px) {
   .status-row, .grid { grid-template-columns: 1fr; }
   .calendar { grid-template-columns: 30px minmax(0, 1fr) auto 42px; }

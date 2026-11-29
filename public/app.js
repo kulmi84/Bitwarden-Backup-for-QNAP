@@ -3,7 +3,7 @@
 
 const english = /* locale catalog */ {};
 const $ = selector => document.querySelector(selector);
-const folderState = { path: '/share', parent: null };
+const folderState = { path: '/share', parent: null, generation: 0, ready: false, busy: false };
 const API_ROOT = '/BitwardenBackup';
 const textFields = ['name', 'server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo',
   'notificationLanguage'];
@@ -17,6 +17,7 @@ let profileLoading = false;
 let language = 'de';
 let currentStatus;
 let folderMessage;
+let folderCreateError;
 const staticText = [...document.querySelectorAll('[data-i18n]')].map(node => [node, node.textContent]);
 const accessibleLabels = [...document.querySelectorAll('[data-i18n-label]')]
   .map(node => [node, node.getAttribute('aria-label')]);
@@ -38,6 +39,7 @@ function setLanguage(value) {
   const draft = $('#profileSelect option[value="new"]');
   if (draft) draft.text = t('Neues Profil');
   if (folderMessage) folderMessage.node.textContent = t(folderMessage.text);
+  if (folderCreateError) $('#folderCreateError').textContent = t(folderCreateError);
   if (showNotice.message) $('#notice').textContent = t(showNotice.message);
   renderRuns.signature = undefined;
   if (currentStatus) renderStatus(currentStatus);
@@ -179,8 +181,61 @@ function showFolderMessage(text) {
   folderMessage = { node, text };
 }
 
-async function loadFolders(folder = '/share') {
+function updateFolderActions() {
+  const ready = folderState.ready && !folderState.busy;
+  const canUseFolder = ready && folderState.parent !== null;
+  $('#folderUp').disabled = !canUseFolder;
+  $('#chooseFolder').disabled = !canUseFolder;
+  $('#newFolder').disabled = !canUseFolder;
+  $('#createFolder').disabled = !canUseFolder;
+  $('#newFolderName').disabled = !canUseFolder;
+}
+
+function setFolderCreateError(message) {
+  folderCreateError = message;
+  const error = $('#folderCreateError');
+  error.textContent = t(message);
+  error.classList.toggle('hidden', !message);
+}
+
+function closeFolderForm() {
+  $('#createFolderForm').classList.add('hidden');
+  $('#newFolder').setAttribute('aria-expanded', 'false');
+  $('#createFolderForm').reset();
+  setFolderCreateError('');
+}
+
+function renderFolders(result) {
   const root = $('#folderList');
+  folderState.path = result.path;
+  folderState.parent = result.parent;
+  folderState.ready = true;
+  $('#folderCurrent').textContent = result.path;
+  root.replaceChildren();
+  folderMessage = null;
+  if (!result.folders.length) {
+    showFolderMessage('Keine Unterordner vorhanden.');
+    return;
+  }
+  for (const folderItem of result.folders) {
+    const button = document.createElement('button');
+    button.className = 'folder-row';
+    button.type = 'button';
+    button.innerHTML = folderIcon() + '<span></span>';
+    button.querySelector('span').textContent = folderItem.name;
+    button.addEventListener('click', () => {
+      if (!folderState.busy) void loadFolders(folderItem.path);
+    });
+    root.appendChild(button);
+  }
+}
+
+async function loadFolders(folder = '/share') {
+  const generation = ++folderState.generation;
+  folderState.busy = true;
+  folderState.ready = false;
+  closeFolderForm();
+  updateFolderActions();
   showFolderMessage('Ordner werden geladen …');
   try {
     // POST vermeidet QTS-Proxy-Probleme mit kodierten /share-Pfaden in der Query.
@@ -188,31 +243,16 @@ async function loadFolders(folder = '/share') {
       method: 'POST',
       body: JSON.stringify({ path: folder })
     });
-    folderState.path = result.path;
-    folderState.parent = result.parent;
-    $('#folderCurrent').textContent = result.path;
-    $('#folderUp').disabled = !result.parent;
-    $('#chooseFolder').disabled = result.path === '/share';
-    root.replaceChildren();
-    folderMessage = null;
-
-    if (!result.folders.length) {
-      showFolderMessage('Keine Unterordner vorhanden.');
-      return;
-    }
-
-    for (const folderItem of result.folders) {
-      const button = document.createElement('button');
-      button.className = 'folder-row';
-      button.type = 'button';
-      button.innerHTML = `${folderIcon()}<span></span>`;
-      button.querySelector('span').textContent = folderItem.name;
-      button.addEventListener('click', () => loadFolders(folderItem.path));
-      root.appendChild(button);
-    }
+    if (generation === folderState.generation) renderFolders(result);
   } catch (error) {
+    if (generation !== folderState.generation) return;
     if (folder !== '/share') return loadFolders('/share');
     showFolderMessage(error.message);
+  } finally {
+    if (generation === folderState.generation) {
+      folderState.busy = false;
+      updateFolderActions();
+    }
   }
 }
 
@@ -385,6 +425,8 @@ for (const [id, endpoint, message] of [
 }
 
 function closeFolders() {
+  folderState.generation++;
+  closeFolderForm();
   $('#folderDialog').classList.add('hidden');
   folderOpener?.focus();
   folderOpener = null;
@@ -405,9 +447,50 @@ $('#chooseFolder').addEventListener('click', () => {
   $('#targetDir').value = folderState.path;
   closeFolders();
 });
+$('#newFolder').addEventListener('click', () => {
+  const form = $('#createFolderForm');
+  if (!form.classList.contains('hidden')) {
+    closeFolderForm();
+    return;
+  }
+  form.classList.remove('hidden');
+  $('#newFolder').setAttribute('aria-expanded', 'true');
+  $('#newFolderName').focus();
+});
+$('#createFolderForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = $('#newFolderName');
+  const generation = folderState.generation;
+  const body = JSON.stringify({ path: folderState.path, name: input.value });
+  folderState.busy = true;
+  updateFolderActions();
+  setFolderCreateError('');
+  let created = false;
+  try {
+    const result = await request('/api/create-folder', { method: 'POST', body });
+    if (generation !== folderState.generation) return;
+    closeFolderForm();
+    renderFolders(result);
+    created = true;
+  } catch (error) {
+    if (generation === folderState.generation) setFolderCreateError(error.message);
+  } finally {
+    if (generation === folderState.generation) {
+      folderState.busy = false;
+      updateFolderActions();
+      (created ? $('#chooseFolder') : input).focus();
+    }
+  }
+});
 for (const selector of ['#closeFolders', '#cancelFolder']) $(selector).addEventListener('click', closeFolders);
 $('#folderDialog').addEventListener('click', event => { if (event.target === $('#folderDialog')) closeFolders(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') closeFolders(); });
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('#folderDialog').classList.contains('hidden')) return;
+  if (!folderState.busy && !$('#createFolderForm').classList.contains('hidden')) {
+    closeFolderForm();
+    $('#newFolder').focus();
+  } else closeFolders();
+});
 
 async function loadDashboard() {
   const retry = $('#retryLoad');

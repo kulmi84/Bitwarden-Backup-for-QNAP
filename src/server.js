@@ -12,7 +12,7 @@ const { runBackup } = require('./backup');
 const { assertDistinctTarget, checkOwner, LATEST, targetPath } = require('./targets');
 const { localDay, nextRun, ready, scheduledToday } = require('./schedule');
 const { withVault } = require('./bitwarden');
-const { listFolders } = require('./folders');
+const { createSubfolder, listFolders } = require('./folders');
 const { loadHistory, recordError } = require('./history');
 const { loadRuns, recordRun, recentRuns } = require('./runs');
 const { mail, qulog } = require('./notifications');
@@ -223,7 +223,7 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/profiles', '/config', '/status', '/folders', '/run', '/test-connection', '/test-mail']);
+const routes = new Set(['/profiles', '/config', '/status', '/folders', '/create-folder', '/run', '/test-connection', '/test-mail']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -245,6 +245,11 @@ async function api(req, res, route) {
     const { path: folder } = await readBody(req);
     try { return json(res, 200, listFolders(typeof folder === 'string' ? folder : '/share')); }
     catch { return json(res, 400, { error: 'Freigabe oder Ordner nicht verfügbar.' }); }
+  }
+  if (endpoint === 'POST /create-folder') {
+    const { path: folder, name } = await readBody(req);
+    try { return json(res, 201, createSubfolder(folder, name)); }
+    catch (error) { return json(res, 400, { error: error.message }); }
   }
   const id = req.headers['x-bwb-profile'] || DEFAULT_PROFILE;
   const creating = id === 'new';

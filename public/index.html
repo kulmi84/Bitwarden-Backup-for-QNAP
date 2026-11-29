@@ -141,7 +141,13 @@
       </div>
       <div class="folder-path"><button id="folderUp" class="quiet" type="button"><span data-i18n>← Zurück</span></button><code id="folderCurrent">/share</code></div>
       <div id="folderList" class="folder-list"></div>
+      <form id="createFolderForm" class="folder-create hidden">
+        <label><span data-i18n>Name des Unterordners</span> <input id="newFolderName" required maxlength="255" autocomplete="off"></label>
+        <button id="createFolder" class="primary" type="submit"><span data-i18n>Anlegen</span></button>
+        <p id="folderCreateError" class="hidden" role="alert"></p>
+      </form>
       <div class="modal-actions">
+        <button id="newFolder" class="secondary" type="button" disabled aria-controls="createFolderForm" aria-expanded="false"><span data-i18n>Neuer Unterordner</span></button>
         <button id="cancelFolder" class="quiet" type="button"><span data-i18n>Abbrechen</span></button>
         <button id="chooseFolder" class="primary" type="button" disabled><span data-i18n>Diesen Ordner verwenden</span></button>
       </div>

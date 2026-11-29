@@ -342,6 +342,14 @@ test('QTS-Proxy-Pfade öffnen das Dashboard ohne eigene Anmeldeabfrage', async t
   assert.equal((await run({ Origin: 'https://nas.example.test', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.equal((await fetch(app.base + '/api/profiles')).status, 403);
   assert.equal((await run({ Origin: 'https://nas.example.test' })).status, 400);
+  for (const suffix of ['/api/create-folder', '/create-folder/']) {
+    const response = await fetch(app.base + suffix, {
+      method: 'POST', headers: { ...headers, Origin: 'https://nas.example.test' },
+      body: JSON.stringify({ path: '/share', name: '../outside' })
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /gültigen Namen/);
+  }
 });
 
 test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung migriert', async t => {

@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.7
+
+- Im Zielordner-Dialog lassen sich Unterordner innerhalb einer QNAP-Freigabe anlegen und direkt auswählen.
+
 ## 0.1.6
 
 - Der Einstieg über den QTS-Desktop verwendet wie Google Calendar Backup ausschließlich den internen QTS-Proxy.
