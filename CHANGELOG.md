@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.6
+
+- Der Einstieg über den QTS-Desktop verwendet wie Google Calendar Backup ausschließlich den internen QTS-Proxy.
+
 ## 0.1.5
 
 - Bitwarden Backup öffnet sich über die bestehende QTS-Administratoranmeldung direkt bei den Sicherungsprofilen.

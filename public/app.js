@@ -70,7 +70,6 @@ async function request(url, options = {}, profile = activeProfile) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 403 || response.status === 503) showView('access');
     throw new Error(body.error || 'HTTP ' + response.status);
   }
   return body;
@@ -220,7 +219,7 @@ async function loadFolders(folder = '/share') {
 
 
 function showView(view) {
-  for (const id of ['access', 'app']) $('#' + id).classList.toggle('hidden', view !== id);
+  for (const id of ['unavailable', 'app']) $('#' + id).classList.toggle('hidden', view !== id);
   if (view !== 'app') {
     clearInterval(polling);
     closeFolders();
@@ -410,16 +409,16 @@ for (const selector of ['#closeFolders', '#cancelFolder']) $(selector).addEventL
 $('#folderDialog').addEventListener('click', event => { if (event.target === $('#folderDialog')) closeFolders(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeFolders(); });
 
-async function openWithQtsAccess() {
-  const retry = $('#retryAccess');
+async function loadDashboard() {
+  const retry = $('#retryLoad');
   retry.disabled = true;
   try {
     await openApp();
   } catch (error) {
-    showView('access');
+    showView('unavailable');
     showNotice(error.message, true);
   } finally { retry.disabled = false; }
 }
 
-$('#retryAccess').addEventListener('click', openWithQtsAccess);
-void openWithQtsAccess();
+$('#retryLoad').addEventListener('click', loadDashboard);
+void loadDashboard();

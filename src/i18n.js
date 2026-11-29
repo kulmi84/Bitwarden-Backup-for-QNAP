@@ -3,11 +3,8 @@
 // German messages are also stored in older run histories.
 const english = Object.freeze({
   "Bitwarden-Tresor lokal auf dem QNAP sichern": "Back up your Bitwarden vault locally on QNAP",
-  "QTS-Zugang erforderlich": "QTS access required",
-  "Melde dich in QTS als Administrator an und öffne Bitwarden Backup vom QTS-Desktop.": "Sign in to QTS as an administrator and open Bitwarden Backup from the QTS desktop.",
-  "Zugang erneut prüfen": "Check access again",
-  "Öffne Bitwarden Backup vom QTS-Desktop mit einem Administratorkonto.": "Open Bitwarden Backup from the QTS desktop with an administrator account.",
-  "Die QTS-Anmeldung konnte nicht geprüft werden. Versuche es erneut.": "Could not verify your QTS sign-in. Try again.",
+  "Sicherungsprofile konnten nicht geladen werden": "Could not load backup profiles",
+  "Erneut laden": "Reload",
   "Sicherungsprofil": "Backup profile",
   "Neues Profil": "New profile",
   "Bereit": "Ready",

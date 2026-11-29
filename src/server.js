@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { randomBytes, randomUUID } = require('node:crypto');
-const { verifyQtsAdmin } = require('./qts-auth');
 const { DEFAULT_PROFILE, loadConfig, newProfile, profileDirectory, saveConfig, qnapMode, secretNames,
   readJson, atomicJson } = require('./config');
 const { archiveIndex, archives, periods, validRetention } = require('./archives');
@@ -234,14 +233,11 @@ async function api(req, res, route) {
   if (req.method !== 'GET' && qnapMode && !/^https:\/\//.test(req.headers.origin || '')) {
     return json(res, 403, { error: 'Öffne die App über eine HTTPS-Verbindung zu QTS.' });
   }
-  let allowed;
-  try {
-    allowed = qnapMode ? await verifyQtsAdmin(req) :
-      /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host || '');
-  } catch {
-    return json(res, 503, { error: 'Die QTS-Anmeldung konnte nicht geprüft werden. Versuche es erneut.' });
+  // In QTS the loopback listener is reached through the QTS desktop proxy,
+  // as in Google Calendar Backup. The local development server accepts local hosts.
+  if (!qnapMode && !/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host || '')) {
+    return json(res, 403, { error: 'Anfrage abgewiesen.' });
   }
-  if (!allowed) return json(res, 403, { error: 'Öffne Bitwarden Backup vom QTS-Desktop mit einem Administratorkonto.' });
   if (endpoint === 'GET /profiles') {
     return json(res, 200, profiles.map(({ id, name }) => ({ id, name })));
   }

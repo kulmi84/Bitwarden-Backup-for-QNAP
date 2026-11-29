@@ -320,29 +320,28 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   for (const prefix of ['Taeglich', 'Woechentlich', 'Monatlich', 'Jaehrlich']) assert.equal(localArchive[prefix].length, 1);
 });
 
-test('QTS-Administratorstatus schützt Lese- und Schreibzugriffe', async t => {
+test('QTS-Proxy-Pfade öffnen das Dashboard ohne eigene Anmeldeabfrage', async t => {
   const dir = await temporary(t);
   const env = { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '1' };
-  const app = await startServer(t, env, './test/fixture-qts.cjs');
+  const app = await startServer(t, env);
   const headers = { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' };
-  const get = Cookie => fetch(app.base + '/api/profiles', { headers: { ...headers, ...(Cookie ? { Cookie } : {}) } });
-  assert.equal((await get()).status, 403);
-  assert.equal((await get('__Host-BitwardenBackup=old-app-session')).status, 403);
-  assert.equal((await get('NAS_USER=administrator; NAS_SID=expired')).status, 403);
-  assert.equal((await get('NAS_USER=member; NAS_SID=member-session')).status, 403);
-  const Cookie = 'NAS_USER=administrator; NAS_SID=admin-session';
-  const profiles = await get(Cookie);
-  assert.equal(profiles.status, 200);
-  assert.equal(profiles.headers.get('set-cookie'), null);
-  assert.deepEqual(await profiles.json(), [{ id: 'default', name: 'Bitwarden' }]);
+  const loopback = new URL(app.base).origin;
+  for (const suffix of [
+    '/BitwardenBackup/api/profiles', '/BitwardenBackup/BitwardenBackup/api/profiles/',
+    '/BitwardenBackup/profiles/', '/api/profiles', '/profiles/'
+  ]) {
+    const profiles = await fetch(loopback + suffix, { headers });
+    assert.equal(profiles.status, 200, suffix);
+    assert.equal(profiles.headers.get('set-cookie'), null);
+    assert.deepEqual(await profiles.json(), [{ id: 'default', name: 'Bitwarden' }]);
+  }
   const run = additional => fetch(app.base + '/api/run', {
-    method: 'POST', headers: { ...headers, Cookie, ...additional }, body: '{}'
+    method: 'POST', headers: { ...headers, ...additional }, body: '{}'
   });
   assert.equal((await run({ Origin: 'http://nas.example.test' })).status, 403);
   assert.equal((await run({ Origin: 'https://nas.example.test', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
-  // An administrator reaches normal input validation without a separate app session.
+  assert.equal((await fetch(app.base + '/api/profiles')).status, 403);
   assert.equal((await run({ Origin: 'https://nas.example.test' })).status, 400);
-  await assert.rejects(fs.stat(path.join(dir, 'admin.json')), { code: 'ENOENT' });
 });
 
 test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung migriert', async t => {
