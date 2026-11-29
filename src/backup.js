@@ -5,33 +5,22 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { assertSharePath } = require('./folders');
+const { archives, dueArchives, rotate } = require('./archives');
 const { qnapMode } = require('./config');
 const { withVault, readVault } = require('./bitwarden');
 const { createBackup, inspectBackup } = require('./kdbx');
 
 const LATEST = 'Bitwarden_Latest.kdbx';
-const ARCHIVE = /^Bitwarden_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}(?:-\d{2})?\.kdbx$/;
 const MAX_FILE = 256 * 1024 * 1024;
 
 function targetPath(folder, allowMissing = false) {
   return qnapMode ? assertSharePath(folder, '/share', '/etc/config/smb.conf', allowMissing) : folder;
 }
 
-function dateStamp(now) {
-  const pad = number => String(number).padStart(2, '0');
-  return [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-') + '_' +
-    [pad(now.getHours()), pad(now.getMinutes())].join('-');
-}
-
 async function encryptedFile(file) {
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.size > MAX_FILE) throw new Error('Ungültige KDBX-Datei.');
   return { stat, bytes: await fs.readFile(file) };
-}
-
-async function archives(dir) {
-  return (await fs.readdir(dir, { withFileTypes: true })).filter(item => item.isFile() && ARCHIVE.test(item.name))
-    .map(item => item.name);
 }
 
 async function writeEncrypted(file, bytes) {
@@ -50,8 +39,8 @@ async function syncDirectory(dir) {
 async function publish(dir, backup, password, now) {
   const id = crypto.randomUUID();
   const stage = path.join(dir, '.bitwarden-' + id + '.partial');
-  const latestStage = stage + '.latest';
-  let archive;
+  const createdArchives = [];
+  const pending = [stage];
   let published = false;
   try {
     await writeEncrypted(stage, backup.buffer);
@@ -60,40 +49,25 @@ async function publish(dir, backup, password, now) {
     if (counts.entries !== backup.entries || counts.attachments !== backup.attachments) {
       throw new Error('Anzahl der Einträge oder Anhänge stimmt nicht.');
     }
-    await writeEncrypted(latestStage, bytes);
-    const latestBytes = (await encryptedFile(latestStage)).bytes;
-    if (!latestBytes.equals(bytes)) throw new Error('Aktuelle Sicherung weicht von der geprüften Datei ab.');
-    const stamp = dateStamp(now);
-    for (let number = 1; number <= 99; number++) {
-      const suffix = number === 1 ? '' : '-' + String(number).padStart(2, '0');
-      const candidate = 'Bitwarden_' + stamp + suffix + '.kdbx';
-      try {
-        await fs.link(stage, path.join(dir, candidate));
-        archive = candidate;
-        break;
-      } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    for (const name of dueArchives(await archives(dir), now)) {
+      const archiveStage = stage + '.' + createdArchives.length;
+      pending.push(archiveStage);
+      await writeEncrypted(archiveStage, bytes);
+      // Jede Stufe besitzt eigene Datei-Inhalte. Der Hardlink publiziert ohne Überschreiben.
+      await fs.link(archiveStage, path.join(dir, name));
+      createdArchives.push(name);
     }
-    if (!archive) throw new Error('Sicherungsdateiname konnte nicht reserviert werden.');
     await syncDirectory(dir);
-    await fs.rename(latestStage, path.join(dir, LATEST));
+    await fs.rename(stage, path.join(dir, LATEST));
     published = true;
     const warnings = [...backup.warnings];
     try { await syncDirectory(dir); }
     catch { warnings.push('Das Dateisystem konnte die abschließende Verzeichnissynchronisierung nicht bestätigen.'); }
-    return { file: archive, bytes: bytes.length, ...counts, warnings };
+    return { file: LATEST, createdArchives, bytes: bytes.length, ...counts, warnings };
   } finally {
-    await Promise.allSettled([fs.rm(stage, { force: true }), fs.rm(latestStage, { force: true })]);
-    if (archive && !published) await fs.rm(path.join(dir, archive), { force: true });
+    if (!published) pending.push(...createdArchives.map(name => path.join(dir, name)));
+    await Promise.allSettled(pending.map(file => fs.rm(file, { force: true })));
   }
-}
-
-async function rotate(dir, retention, keep) {
-  const snapshots = await Promise.all((await archives(dir)).map(async name => ({
-    name, age: (await fs.lstat(path.join(dir, name))).mtimeMs
-  })));
-  snapshots.sort((a, b) => b.age - a.age || b.name.localeCompare(a.name));
-  const old = snapshots.filter(snapshot => snapshot.name !== keep).slice(retention - 1);
-  for (const { name } of old) await fs.unlink(path.join(dir, name));
 }
 
 async function runBackup(config, { connect = withVault, now = () => new Date() } = {}) {
@@ -118,9 +92,9 @@ async function runBackup(config, { connect = withVault, now = () => new Date() }
   let result;
   try { result = await publish(dir, backup, password, now()); }
   catch { throw new Error('KDBX-Integritätsprüfung oder atomare Übernahme fehlgeschlagen.'); }
-  try { await rotate(dir, config.retention, result.file); }
+  try { await rotate(dir, config); }
   catch { result.warnings.push('Aufbewahrung konnte nicht vollständig angewendet werden.'); }
   return result;
 }
 
-module.exports = { archives, encryptedFile, LATEST, publish, runBackup, targetPath };
+module.exports = { encryptedFile, LATEST, publish, runBackup, targetPath };

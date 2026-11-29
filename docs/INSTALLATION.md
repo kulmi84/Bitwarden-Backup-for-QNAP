@@ -10,7 +10,7 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.0_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.0_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.1_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.1_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
 3. Über eine Administrator-Shell auf dem NAS einen 30 Minuten gültigen Einrichtungscode erzeugen.
 
@@ -27,6 +27,12 @@
 Die App startet mit QTS, wenn sie aktiviert ist. Der Dienst bindet an **127.0.0.1:19885**. Die Überwachung läuft stündlich zur Minute 35 über eine eigene QTS-Cronzeile. Sie bleibt während eines vorübergehenden App-Stopps aktiv. Verpasste tägliche Sicherungen werden nicht nachgeholt. Nach einer Änderung des KeePass-Masterpassworts eine neue Sicherung ausführen. Ältere Archive behalten ihr ursprüngliches Passwort.
 
 Updates derselben Paket-ID erhalten die Einstellungen in **/etc/config/BitwardenBackup**. Bei Deinstallation über App Center wird der Watchdog-Eintrag entfernt. Backups und das private Konfigurationsverzeichnis bleiben für Wiederherstellung oder Neuinstallation erhalten. Wenn du die App endgültig entfernst, entferne die dort gespeicherten Zugangsdaten nach Bedarf über die Administratorshell.
+
+## Archivstände
+
+Der erste erfolgreiche manuelle oder geplante Lauf eines Kalendertags, einer Kalenderwoche, eines Monats oder eines Jahres legt jeweils eine datierte KDBX-Datei dieser Stufe an. Die Wochen beginnen montags. Die App verwendet die lokale NAS-Zeit. Läufe in derselben Periode lassen ihren Archivstand stehen und aktualisieren **Bitwarden_Latest.kdbx**. Fehlende historische Perioden werden nicht nachträglich befüllt.
+
+Unter **Sicherung → Aufbewahrung** legst du die Anzahl je Stufe fest. Beim nächsten erfolgreichen Lauf entfernt die App ältere Stände, sobald die jeweilige Grenze überschritten ist. Die vier Archivstufen speichern jeweils eigene Dateien. Beim Update von 0.1.0 wird das bisherige Limit auf die Tagesstände übertragen. Die datierten Dateien aus 0.1.0 bleiben im Zielordner und werden in der Übersicht separat gezählt.
 
 ## Abnahme auf dem NAS
 

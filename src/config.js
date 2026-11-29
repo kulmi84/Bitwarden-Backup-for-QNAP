@@ -4,12 +4,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { periods, validRetention } = require('./archives');
 
 const dataDir = path.resolve(process.env.BWB_DATA_DIR || path.join(__dirname, '../data'));
 const qnapMode = process.env.BWB_QNAP_MODE === '1';
 const defaults = {
   server: 'https://vault.bitwarden.eu', targetDir: '/share/Sicherung/Bitwarden',
-  schedule: '03:00', retention: 30, enabled: true, smtpPort: 587,
+  schedule: '03:00', enabled: true, smtpPort: 587,
+  ...Object.fromEntries(periods.map(({ setting, limit }) => [setting, limit])),
   smtpEnabled: false, smtpMode: 'starttls', notifySuccess: false
 };
 const secretNames = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
@@ -37,14 +39,15 @@ function atomicJson(file, value) {
 function loadConfig() {
   const saved = readJson(configFile);
   if (!saved) return { ...defaults, secrets: {} };
-  const { sealed, ...publicConfig } = saved;
+  const { sealed, retention, ...publicConfig } = saved;
   if (!sealed) throw new Error('Zugangsdaten fehlen.');
   const [nonce, tag, encrypted] = sealed.split('.').map(value => Buffer.from(value, 'base64'));
   const cipher = crypto.createDecipheriv('aes-256-gcm', fs.readFileSync(secretFile), nonce);
   cipher.setAAD(Buffer.from('BitwardenBackup/config/v1'));
   cipher.setAuthTag(tag);
   const secrets = JSON.parse(Buffer.concat([cipher.update(encrypted), cipher.final()]));
-  return { ...defaults, ...publicConfig, secrets };
+  const migrated = validRetention(retention) ? { dailyRetention: retention } : {};
+  return { ...defaults, ...migrated, ...publicConfig, secrets };
 }
 
 function saveConfig(config) {

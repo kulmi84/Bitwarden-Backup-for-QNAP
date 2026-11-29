@@ -11,10 +11,12 @@ const { once } = require('node:events');
 const { Kdbx, KdbxCredentials, ProtectedValue, ByteUtils } = require('kdbxweb');
 const { withVault, readVault } = require('../src/bitwarden');
 const { createBackup, inspectBackup } = require('../src/kdbx');
-const { archives, LATEST, runBackup } = require('../src/backup');
+const { archives } = require('../src/archives');
+const { LATEST, runBackup } = require('../src/backup');
 
 const password = 'Kuenstliches-KeePass-Testpasswort';
-const config = { server: 'https://vault.bitwarden.eu', retention: 2,
+const config = { server: 'https://vault.bitwarden.eu',
+  dailyRetention: 2, weeklyRetention: 1, monthlyRetention: 1, yearlyRetention: 1,
   secrets: { clientId: 'user.test', clientSecret: 'artificial-secret', masterPassword: 'synthetic-master', kdbxPassword: password } };
 const data = {
   folders: [{ id: 'nested', name: 'Privat/Unterordner' }],
@@ -80,26 +82,59 @@ test('KDBX 4 erhält Einträge, Hierarchie, Zeitstempel, Zusatzfelder und vollst
 test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt Latest', async t => {
   const targetDir = await temporary(t);
   const settings = { ...config, targetDir };
-  const now = () => new Date(2026, 10, 29, 3);
+  const now = () => new Date(2026, 11, 31, 3);
   const untouched = path.join(targetDir, 'Andere.kdbx');
   await fs.writeFile(untouched, 'unrelated');
+  const legacy = path.join(targetDir, 'Bitwarden_2026-10-11_03-00-02.kdbx');
+  await fs.writeFile(legacy, 'existing');
   const first = await runBackup(settings, { connect: adapter(), now });
-  assert.equal(first.file, 'Bitwarden_2026-11-29_03-00.kdbx');
+  assert.equal(first.file, LATEST);
+  assert.deepEqual(first.createdArchives, ['Taeglich', 'Woechentlich', 'Monatlich', 'Jaehrlich']
+    .map(prefix => 'Bitwarden_' + prefix + '_2026-12-31_03-00.kdbx'));
   const latest = path.join(targetDir, LATEST);
   const initial = await fs.readFile(latest);
-  assert.deepEqual(initial, await fs.readFile(path.join(targetDir, first.file)));
+  for (const file of first.createdArchives) {
+    assert.deepEqual(initial, await fs.readFile(path.join(targetDir, file)));
+    assert.equal((await fs.stat(path.join(targetDir, file))).nlink, 1);
+  }
   assert.ok(!first.warnings.join(' ').includes('synthetic-passkey'));
   await assert.rejects(runBackup(settings, { connect: adapter({
     attachment: async () => { throw new Error('Bitwarden: Anhang herunterladen fehlgeschlagen.'); }
   }), now }), /Anhang/);
   assert.deepEqual(await fs.readFile(latest), initial);
-  assert.deepEqual(await archives(targetDir), [first.file]);
   const second = await runBackup(settings, { connect: adapter(), now });
-  assert.match(second.file, /-02\.kdbx$/);
-  const third = await runBackup(settings, { connect: adapter(), now });
-  assert.match(third.file, /-03\.kdbx$/);
-  assert.deepEqual((await archives(targetDir)).sort(), [second.file, third.file]);
+  assert.deepEqual(second.createdArchives, []);
+  assert.notDeepEqual(await fs.readFile(latest), initial);
+  assert.deepEqual(initial, await fs.readFile(path.join(targetDir, first.createdArchives[0])));
+  const newYear = await runBackup(settings, { connect: adapter(), now: () => new Date(2027, 0, 1, 3) });
+  assert.deepEqual(newYear.createdArchives, ['Taeglich', 'Monatlich', 'Jaehrlich']
+    .map(prefix => 'Bitwarden_' + prefix + '_2027-01-01_03-00.kdbx'));
+  const monday = await runBackup(settings, { connect: adapter(), now: () => new Date(2027, 0, 4, 3) });
+  assert.deepEqual(monday.createdArchives, ['Taeglich', 'Woechentlich']
+    .map(prefix => 'Bitwarden_' + prefix + '_2027-01-04_03-00.kdbx'));
+  const index = await archives(targetDir);
+  assert.deepEqual(index.Taeglich.map(item => item.name).sort(), [newYear.createdArchives[0], monday.createdArchives[0]]);
+  assert.deepEqual(index.Woechentlich.map(item => item.name), [monday.createdArchives[1]]);
+  assert.deepEqual(index.Monatlich.map(item => item.name), [newYear.createdArchives[1]]);
+  assert.deepEqual(index.Jaehrlich.map(item => item.name), [newYear.createdArchives[2]]);
+  assert.deepEqual(index.legacy, [path.basename(legacy)]);
+  assert.equal(await fs.readFile(legacy, 'utf8'), 'existing');
   assert.equal(await fs.readFile(untouched, 'utf8'), 'unrelated');
+});
+
+test('Fehler bei Veröffentlichung einer Archivstufe bewahrt Latest und rollt neue Stände zurück', async t => {
+  const targetDir = await temporary(t);
+  const settings = { ...config, targetDir };
+  const latest = path.join(targetDir, LATEST);
+  await runBackup(settings, { connect: adapter(), now: () => new Date(2026, 10, 29, 3) });
+  const initial = await fs.readFile(latest);
+  const index = await archives(targetDir);
+  await fs.mkdir(path.join(targetDir, 'Bitwarden_Monatlich_2026-12-01_03-00.kdbx'));
+  await assert.rejects(runBackup(settings, { connect: adapter(), now: () => new Date(2026, 11, 1, 3) }),
+    /atomare Übernahme fehlgeschlagen/);
+  assert.deepEqual(await fs.readFile(latest), initial);
+  assert.deepEqual(await archives(targetDir), index);
+  assert.ok(!(await fs.readdir(targetDir)).some(name => name.endsWith('.partial') || name.includes('.partial.')));
 });
 
 test('CLI übergibt Zugangsdaten nur in der Umgebung und sperrt auch nach Abruffehler', async t => {
@@ -177,6 +212,13 @@ test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
   await assert.rejects(fs.stat(path.join(dir, 'setup.json')), { code: 'ENOENT' });
   const settings = await (await get('/config')).json();
   assert.equal(settings.server, 'https://vault.bitwarden.eu');
+  assert.deepEqual([settings.dailyRetention, settings.weeklyRetention, settings.monthlyRetention, settings.yearlyRetention],
+    [30, 12, 12, 5]);
+  const unsafeUpdate = await fetch(base + '/api/config', {
+    method: 'PUT', headers, body: JSON.stringify({ ...settings, yearlyRetention: 0, targetDir: dir,
+      smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' })
+  });
+  assert.equal(unsafeUpdate.status, 400);
   const update = await fetch(base + '/api/config', {
     method: 'PUT', headers, body: JSON.stringify({ ...settings, ...config.secrets, targetDir: dir,
       smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' })
@@ -191,6 +233,9 @@ test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
   const generated = await createBackup(data, password);
   const latest = path.join(dir, LATEST);
   await fs.writeFile(latest, generated.buffer);
+  await fs.writeFile(path.join(dir, 'Bitwarden_Woechentlich_2026-11-29_03-00.kdbx'), generated.buffer);
+  const status = await (await get('/api/status')).json();
+  assert.deepEqual(status.archiveCounts, { Taeglich: 0, Woechentlich: 1, Monatlich: 0, Jaehrlich: 0, legacy: 0 });
   const watchdog = spawn(process.execPath, ['src/watchdog.js'], { env });
   assert.equal((await once(watchdog, 'close'))[0], 0);
   let state = JSON.parse(await fs.readFile(path.join(dir, 'watchdog-state.json')));
@@ -202,4 +247,18 @@ test('Weboberfläche schützt API und persistierte Zugangsdaten', async t => {
   assert.match(state.warning, /26 Stunden/);
   await fetch(base + '/api/logout', { method: 'POST', headers, body: '{}' });
   assert.equal((await get('/api/status')).status, 401);
+});
+
+test('Ein vorhandenes Aufbewahrungslimit wird zu Tagesständen migriert', async t => {
+  const env = { ...process.env, BWB_DATA_DIR: await temporary(t) };
+  const child = spawn(process.execPath, ['-e', [
+    "const assert = require('node:assert/strict')",
+    "const { saveConfig, loadConfig } = require('./src/config')",
+    "saveConfig({ retention: 17, secrets: { clientId: 'test-id' } })",
+    "const config = loadConfig()",
+    "assert.equal(config.dailyRetention, 17)",
+    "assert.equal(config.weeklyRetention, 12)",
+    "assert.equal(config.secrets.clientId, 'test-id')"
+  ].join(';')], { env, stdio: 'inherit' });
+  assert.equal((await once(child, 'close'))[0], 0);
 });

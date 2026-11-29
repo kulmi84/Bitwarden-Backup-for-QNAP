@@ -19,7 +19,7 @@ payload = package[script + control:script + control + data]
 required = [
     "BitwardenBackup.sh", "bin/node", ".qpkg_icon.gif",
     "app/src/server.js", "app/src/watchdog.js", "app/src/auth.js",
-    "app/src/bitwarden.js", "app/src/kdbx.js", "app/public/index.html",
+    "app/src/bitwarden.js", "app/src/kdbx.js", "app/src/archives.js", "app/public/index.html",
     "app/node_modules/@bitwarden/cli/build/bw.js",
     "app/node_modules/kdbxweb/dist/kdbxweb.js",
     "app/NODEJS-LICENSE", "app/BITWARDEN-GPL-LICENSE", "app/THIRD_PARTY_NOTICES.md",

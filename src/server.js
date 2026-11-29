@@ -7,7 +7,8 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const auth = require('./auth');
 const { dataDir, loadConfig, saveConfig, qnapMode, secretNames, readJson, atomicJson } = require('./config');
-const { archives, LATEST, runBackup, targetPath } = require('./backup');
+const { archiveIndex, archives, periods, validRetention } = require('./archives');
+const { LATEST, runBackup, targetPath } = require('./backup');
 const { withVault } = require('./bitwarden');
 const { listFolders } = require('./folders');
 const { loadHistory, recordError } = require('./history');
@@ -79,10 +80,12 @@ function validatedSettings(input) {
   catch { throw new Error('Zielordner muss in einer verfügbaren QNAP-Freigabe liegen.'); }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.schedule)) throw new Error('Ungültige Sicherungszeit.');
   if (!['starttls', 'tls'].includes(next.smtpMode)) throw new Error('Wähle STARTTLS oder direktes TLS.');
-  for (const [key, min, max] of [['retention', 1, 3650], ['smtpPort', 1, 65535]]) {
-    if (!Number.isInteger(input[key]) || input[key] < min || input[key] > max) throw new Error('Zahl außerhalb des zulässigen Bereichs.');
-    next[key] = input[key];
+  for (const { setting } of periods) {
+    if (!validRetention(input[setting])) throw new Error('Je Archivstufe sind 1 bis 3650 Stände zulässig.');
+    next[setting] = input[setting];
   }
+  if (!Number.isInteger(input.smtpPort) || input.smtpPort < 1 || input.smtpPort > 65535) throw new Error('Ungültiger SMTP-Port.');
+  next.smtpPort = input.smtpPort;
   for (const key of ['enabled', 'smtpEnabled', 'notifySuccess']) next[key] = input[key] === true;
   for (const key of secretNames) {
     if (input[key] === '' || input[key] === undefined) continue;
@@ -124,11 +127,11 @@ function nextRun(now = new Date()) {
 
 async function status() {
   let latest = null;
-  let count = 0;
+  let index = archiveIndex();
   let storage = 'Zielordner verfügbar';
   try {
     const dir = targetPath(config.targetDir);
-    count = (await archives(dir)).length;
+    index = await archives(dir);
     const stat = await fs.promises.lstat(path.join(dir, LATEST));
     if (!stat.isFile()) throw new Error();
     const watch = readJson(stateFile, {});
@@ -139,7 +142,7 @@ async function status() {
     latest = { date: stat.mtime.toISOString(), bytes: stat.size, counts: watched ? watched.verified || null : manual,
       warning: watched?.warning };
   } catch (error) {
-    if (error.code === 'ENOENT' && count > 0) storage = 'Aktuelle Sicherung fehlt.';
+    if (error.code === 'ENOENT' && Object.values(index).some(entries => entries.length)) storage = 'Aktuelle Sicherung fehlt.';
     else if (!fs.existsSync(config.targetDir)) storage = 'Zielordner fehlt oder ist nicht verfügbar.';
     else if (error.code !== 'ENOENT') storage = 'Zielordner oder aktuelle Sicherung nicht lesbar.';
   }
@@ -149,7 +152,9 @@ async function status() {
   }
   let errors = [];
   try { errors = loadHistory(dataDir); } catch { /* Die übrige Statusanzeige bleibt verfügbar. */ }
-  return { operation, connection, latest, count, storage, warnings, errors,
+  const archiveCounts = Object.fromEntries(Object.entries(index).map(([key, entries]) => [key, entries.length]));
+  const count = Object.values(archiveCounts).reduce((total, current) => total + current, 0);
+  return { operation, connection, latest, count, archiveCounts, storage, warnings, errors,
     next: nextRun(), runs: recentRuns(runs), ready: configuredForBackup(), version };
 }
 

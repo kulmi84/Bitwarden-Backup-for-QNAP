@@ -1,6 +1,12 @@
 
 # Änderungen
 
+## 0.1.1
+
+- Vier separat einstellbare Archivstufen für Tage, Kalenderwochen, Monate und Jahre.
+- Dashboard zeigt die Anzahl pro Stufe. Der Sicherungsverlauf nennt die neu angelegten Archivdateien.
+- Beim Update wird die bisherige Anzahl als Tageslimit übernommen. Die Archivdateien aus 0.1.0 bleiben erhalten.
+
 ## 0.1.0
 
 - Eigenständiges QPKG für QTS 5.2.x auf x86_64 mit Zugriff über den QTS-Proxy und App-Anmeldung.

@@ -54,7 +54,7 @@
             <div><dt>Nächste Sicherung</dt><dd id="nextRun">—</dd></div>
             <div><dt>Einträge</dt><dd id="entries">—</dd></div>
             <div><dt>Anhänge</dt><dd id="attachments">—</dd></div>
-            <div><dt>Vorhandene Archive</dt><dd id="archiveCount">—</dd></div>
+            <div><dt>Vorhandene Archive</dt><dd id="archiveCount">—</dd><dd id="archiveBreakdown" class="health-detail"></dd></div>
             <div><dt>Größe der letzten Sicherung</dt><dd id="fileSize">—</dd></div>
             <div><dt>Integritätsprüfung</dt><dd id="integrity">—</dd></div>
             <div><dt>Zielordner</dt><dd id="storageStatus">—</dd></div>
@@ -84,9 +84,16 @@
                 </span>
               </label>
               <label>Täglich um <input id="schedule" type="time" required></label>
-              <label>Archive aufbewahren <input id="retention" type="number" min="1" max="3650" required></label>
             </div>
             <label class="checkbox"><input id="enabled" type="checkbox"> Täglich automatisch sichern</label>
+            <h3>Aufbewahrung</h3>
+            <div class="settings-grid">
+              <label>Tagesstände <input id="dailyRetention" type="number" min="1" max="3650" required></label>
+              <label>Wochenstände <input id="weeklyRetention" type="number" min="1" max="3650" required></label>
+              <label>Monatsstände <input id="monthlyRetention" type="number" min="1" max="3650" required></label>
+              <label>Jahresstände <input id="yearlyRetention" type="number" min="1" max="3650" required></label>
+            </div>
+            <p class="health-detail">Der erste erfolgreiche Lauf pro Kalendertag, Kalenderwoche, Monat und Jahr erzeugt den jeweiligen Archivstand.</p>
           </section>
           <section class="card">
             <h2>E-Mail-Benachrichtigungen</h2>

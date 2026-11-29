@@ -6,7 +6,7 @@ const folderState = { path: '/share', parent: null };
 const API_ROOT = '/BitwardenBackup';
 const textFields = ['server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo'];
 const secretFields = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
-const numberFields = ['retention', 'smtpPort'];
+const numberFields = ['dailyRetention', 'weeklyRetention', 'monthlyRetention', 'yearlyRetention', 'smtpPort'];
 const flags = ['enabled', 'smtpEnabled', 'notifySuccess'];
 let polling;
 let folderOpener;
@@ -104,6 +104,11 @@ function renderRuns(current) {
       const detail = document.createElement('span');
       detail.textContent = result.ok ? (result.file || 'gesichert') : (result.error || 'Fehler');
       line.append(name, detail);
+      for (const file of result.createdArchives || []) {
+        const archive = document.createElement('span');
+        archive.textContent = file;
+        line.appendChild(archive);
+      }
       for (const warning of result.warnings || []) {
         const note = document.createElement('span');
         note.className = 'run-warning';
@@ -192,7 +197,12 @@ async function updateStatus() {
   $('#nextRun').textContent = status.next ? formatDateTime(status.next) : '—';
   $('#entries').textContent = latest?.counts?.entries ?? '—';
   $('#attachments').textContent = latest?.counts?.attachments ?? '—';
+  const { Taeglich, Woechentlich, Monatlich, Jaehrlich, legacy } = status.archiveCounts;
   $('#archiveCount').textContent = status.count;
+  $('#archiveBreakdown').textContent = [
+    Taeglich + ' täglich', Woechentlich + ' wöchentlich', Monatlich + ' monatlich', Jaehrlich + ' jährlich',
+    legacy ? legacy + ' aus 0.1.0' : ''
+  ].filter(Boolean).join(' · ');
   $('#fileSize').textContent = latest ? new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
     .format(latest.bytes / 1024) + ' KiB' : '—';
   $('#integrity').textContent = latest?.warning || (latest?.counts ? 'KDBX geöffnet und geprüft' : 'Ausstehend');

@@ -8,13 +8,14 @@ const { safeError } = require('./history');
 const MAX_RUNS = 200;
 const FILE = 'run-history.json';
 
-// Nur das Nötigste speichern: keine Kalenderadressen, nur Dateinamen statt Pfade.
+// Sicherungsdateien ohne Pfade protokollieren.
 function summarizeRun(run, trigger) {
   const results = (run.results || []).map(result => ({
     id: result.id,
     name: String(result.name || ''),
     ok: Boolean(result.ok),
     file: result.ok && result.file ? path.basename(result.file) : undefined,
+    createdArchives: result.ok ? result.createdArchives?.map(file => path.basename(file)) : undefined,
     error: result.ok ? undefined : safeError(result.error || 'Unbekannter Fehler'),
     warnings: (result.warnings || []).map(safeError)
   }));
