@@ -1,6 +1,11 @@
 
 # Änderungen
 
+## 0.1.10
+
+- Öffentliche CA-Zertifikate lassen sich pro Sicherungsprofil in der Weboberfläche importieren, ersetzen und entfernen.
+- Erkannte Fehler der HTTPS-Zertifikatskette erhalten eine eigene Meldung im Verbindungstest und Sicherungsverlauf.
+
 ## 0.1.9
 
 - Der Sicherungsverlauf zeigt die Läufe aller Profile mit Profilnamen, neueste zuerst.

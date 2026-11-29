@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { randomBytes, randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID, X509Certificate } = require('node:crypto');
 const { DEFAULT_PROFILE, loadConfig, newProfile, profileDirectory, saveConfig, qnapMode, secretNames,
   readJson, atomicJson } = require('./config');
 const { archiveIndex, archives, periods, validRetention } = require('./archives');
@@ -55,8 +55,25 @@ async function readBody(req) {
 }
 
 function publicConfig(profile) {
-  const { secrets, configuredAt, passwordVersion, legacyTarget, legacySource, ...settings } = profile;
-  return { ...settings, hasSecret: Object.fromEntries(secretNames.map(key => [key, Boolean(secrets[key])])) };
+  const { secrets, caCertificate, configuredAt, passwordVersion, legacyTarget, legacySource, ...settings } = profile;
+  return { ...settings, hasCaCertificate: Boolean(caCertificate),
+    hasSecret: Object.fromEntries(secretNames.map(key => [key, Boolean(secrets[key])])) };
+}
+
+function readCaCertificate(upload) {
+  try {
+    if (typeof upload !== 'string' || upload.length > 21848) throw new Error();
+    const file = Buffer.from(upload, 'base64');
+    if (file.length > 16384 || file.toString('base64') !== upload) throw new Error();
+    const pem = /^-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)\s+-----END CERTIFICATE-----$/
+      .exec(file.toString('utf8').trim());
+    const der = pem ? Buffer.from(pem[1].replace(/\s/g, ''), 'base64') : file;
+    const certificate = new X509Certificate(der);
+    if (!certificate.ca || !certificate.raw.equals(der)) throw new Error();
+    return certificate.toString();
+  } catch {
+    throw new Error('Wähle ein einzelnes öffentliches CA-Zertifikat im PEM- oder DER-Format (maximal 16 KiB).');
+  }
 }
 
 function validatedSettings(input, config) {
@@ -77,6 +94,11 @@ function validatedSettings(input, config) {
     throw new Error('Bitwarden benötigt eine HTTPS-Adresse ohne Anmeldedaten oder URL-Zusätze.');
   }
   next.server = server.href.replace(/\/$/, '');
+  if (input.caCertificate === null) delete next.caCertificate;
+  else if (input.caCertificate !== undefined) next.caCertificate = readCaCertificate(input.caCertificate);
+  else if (next.caCertificate && next.server !== config.server) {
+    throw new Error('Wähle beim Ändern der Serveradresse ein CA-Zertifikat aus oder entferne das gespeicherte Zertifikat.');
+  }
   if (!path.isAbsolute(next.targetDir) || /^\\\\/.test(next.targetDir)) throw new Error('Absoluter lokaler Zielpfad erforderlich.');
   next.targetDir = path.resolve(next.targetDir);
   try { targetPath(next.targetDir, true); }

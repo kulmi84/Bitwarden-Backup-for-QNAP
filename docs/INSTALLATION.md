@@ -10,7 +10,7 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.9_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.9_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.10_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.10_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
 3. Über HTTPS in QTS als Administrator anmelden und **Bitwarden Backup** vom QTS-Desktop öffnen. Die App zeigt direkt das Sicherungsprofil.
 4. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
@@ -31,7 +31,8 @@ Updates derselben Paket-ID erhalten die Einstellungen in **/etc/config/Bitwarden
 1. Nach einem Update erscheint der bisherige Tresor als Profil **Bitwarden** mit seinen bisherigen Einstellungen, Sicherungen und Verlauf. Gib dem Profil bei Bedarf einen Namen wie **Cloud** und speichere.
 2. Wähle **Neues Profil**. Gib als Server die vom QNAP erreichbare HTTPS-Adresse deines lokalen Webtresors ein und hinterlege die persönlichen API-Zugangsdaten und das Masterpasswort dieses Kontos sowie das KeePass-Masterpasswort. Für die EU-Cloud lautet der Server **https://vault.bitwarden.eu**.
 3. Wähle für jedes Profil einen eigenen Zielordner, etwa **/share/Sicherung/Bitwarden/Cloud** und **/share/Sicherung/Bitwarden/Lokal**. Lass beim übernommenen Profil dessen bisherigen Pfad stehen, wenn der bestehende Versionssatz an diesem Ort fortgeführt werden soll.
-4. Stelle je Profil Uhrzeit und Aufbewahrung ein und prüfe mit **Gespeicherte Verbindung testen** und **Jetzt sichern**. Die HTTPS-Adresse muss ein für die mitgelieferte CLI vertrauenswürdiges Zertifikat verwenden. Eine eigene CA kann in der Weboberfläche noch nicht hinterlegt werden.
+4. Falls der lokale Server eine private Zertifizierungsstelle verwendet, öffne **Bitwarden und KeePass → CA-Zertifikat für den lokalen Server**. Wähle das öffentliche CA-Zertifikat als PEM- oder DER-Datei und speichere das Profil.
+5. Stelle je Profil Uhrzeit und Aufbewahrung ein und prüfe mit **Gespeicherte Verbindung testen** und **Jetzt sichern**.
 
 Wenn mehrere Sicherungen zur selben Zeit fällig sind, führt die App sie nacheinander aus. Bereits eingereihte Zeitplanaufträge werden am selben Kalendertag auch nach einem Dienstneustart fortgesetzt. Für Profile mit deaktivierter täglicher Sicherung ist eine manuelle Sicherung möglich.
 

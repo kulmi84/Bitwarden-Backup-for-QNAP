@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
-const { createCipheriv, randomBytes, randomUUID } = require('node:crypto');
+const { createCipheriv, randomBytes, randomUUID, X509Certificate } = require('node:crypto');
+const { rootCertificates } = require('node:tls');
 const { tmpdir } = require('node:os');
 const { test } = require('node:test');
 const { spawn } = require('node:child_process');
@@ -157,6 +158,7 @@ test('CLI übergibt Zugangsdaten nur in der Umgebung und sperrt auch nach Abruff
   const ram = await fs.mkdtemp(path.join(root, 'ram-'));
   const commands = [];
   const execute = async (_binary, args, { env }) => {
+    assert.equal(env.NODE_EXTRA_CA_CERTS, undefined);
     for (const secret of Object.values(config.secrets)) assert.ok(!args.includes(secret));
     const command = args[1];
     commands.push(command);
@@ -175,6 +177,24 @@ test('CLI übergibt Zugangsdaten nur in der Umgebung und sperrt auch nach Abruff
   await assert.rejects(withVault(config, readVault, { execute, makeRamDirectory: async () => ram }),
     { message: 'Bitwarden: Einträge fehlgeschlagen.' });
   assert.deepEqual(commands, ['config', 'login', 'unlock', 'sync', 'list', 'lock', 'logout']);
+  await assert.rejects(fs.stat(ram), { code: 'ENOENT' });
+});
+
+test('CLI lädt nur die CA des ausgewählten Profils aus dem RAM-Verzeichnis', async t => {
+  const root = await temporary(t);
+  const ram = await fs.mkdtemp(path.join(root, 'ram-'));
+  const caCertificate = rootCertificates[0];
+  const execute = async (_binary, args, { env }) => {
+    assert.equal(env.NODE_EXTRA_CA_CERTS, path.join(ram, 'ca.pem'));
+    assert.equal(await fs.readFile(env.NODE_EXTRA_CA_CERTS, 'utf8'), caCertificate);
+    if (args[1] === 'login') {
+      throw Object.assign(new Error('internal CLI output'), { stderr: 'unable to verify the first certificate' });
+    }
+    return { stdout: '' };
+  };
+  await assert.rejects(withVault({ ...config, caCertificate }, readVault, {
+    execute, makeRamDirectory: async () => ram
+  }), { message: 'Bitwarden: HTTPS-Zertifikat nicht vertrauenswürdig. Hinterlege das CA-Zertifikat im Sicherungsprofil.' });
   await assert.rejects(fs.stat(ram), { code: 'ENOENT' });
 });
 
@@ -261,8 +281,26 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   const localProfile = await created.json();
   assert.equal(localProfile.hasSecret.clientSecret, false);
   assert.equal(localProfile.dailyRetention, 7);
-  const configuredLocal = await putProfile(localProfile.id, { ...localSettings, targetDir: localDir, clientSecret: 'local-secret' });
+  const localUpdate = { ...localSettings, targetDir: localDir, clientSecret: 'local-secret' };
+  const pem = rootCertificates[0];
+  const der = new X509Certificate(pem).raw;
+  const invalidUpload = Buffer.from(pem + '\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----');
+  for (const invalid of [invalidUpload, Buffer.concat([der, Buffer.from([0])]), Buffer.alloc(16385)]) {
+    assert.equal((await putProfile(localProfile.id, { ...localUpdate, caCertificate: invalid.toString('base64') })).status, 400);
+  }
+  const configuredLocal = await putProfile(localProfile.id, { ...localUpdate, caCertificate: der.toString('base64') });
   assert.equal(configuredLocal.status, 200);
+  const localPublic = await configuredLocal.json();
+  assert.equal(localPublic.hasCaCertificate, true);
+  assert.equal(localPublic.caCertificate, undefined);
+  assert.equal((await (await get('/api/config')).json()).hasCaCertificate, false);
+  assert.equal((await putProfile(localProfile.id, { ...localUpdate, server: 'https://other.example.test' })).status, 400);
+  const removedCa = await putProfile(localProfile.id, { ...localUpdate, caCertificate: null });
+  assert.equal((await removedCa.json()).hasCaCertificate, false);
+  const uploadedCa = await putProfile(localProfile.id, { ...localUpdate, caCertificate: Buffer.from(pem).toString('base64') });
+  assert.equal((await uploadedCa.json()).hasCaCertificate, true);
+  const untouchedCa = await putProfile(localProfile.id, localUpdate);
+  assert.equal((await untouchedCa.json()).hasCaCertificate, true);
   assert.deepEqual((await (await get('/api/profiles')).json()).map(profile => profile.name), ['Cloud', 'Lokal']);
   const saved = await fs.readFile(path.join(dir, 'config.json'), 'utf8');
   for (const secret of Object.values(config.secrets)) assert.ok(!saved.includes(secret));
@@ -293,6 +331,8 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   }
   const trace = path.join(dir, 'cli-trace.txt');
   const restarted = await startServer(t, { ...env, BWB_TEST_TRACE: trace }, './test/fixture-cli.cjs');
+  const restored = await fetch(restarted.base + '/api/config', { headers: { ...headers, 'X-BWB-Profile': localProfile.id } });
+  assert.equal((await restored.json()).hasCaCertificate, true);
   const historyFiles = [dir, localState].map(root => path.join(root, 'run-history.json'));
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {

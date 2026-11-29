@@ -5,7 +5,7 @@
 
 Back up your Bitwarden vault to an encrypted KDBX 4 database on QNAP. Open the backup with KeePass or KeePassXC using its separate master password.
 
-Version **0.1.9** is a pre-release for the **TS-673A**, **x86_64** and **QTS 5.2.x**. The QPKG bundles Node.js and the official Bitwarden CLI. The app opens through the same built-in QTS proxy as Google Calendar Backup and works without Docker.
+Version **0.1.10** is a pre-release for the **TS-673A**, **x86_64** and **QTS 5.2.x**. The QPKG bundles Node.js and the official Bitwarden CLI. The app opens through the same built-in QTS proxy as Google Calendar Backup and works without Docker.
 
 - Set up separate profiles for a self-hosted vault and a cloud vault. Each profile has its own credentials, destination folder, schedule and retention limits. The shared backup history shows runs across all profiles for the last 14 days.
 - Keep 30 daily, 12 weekly, 12 monthly and 5 yearly snapshots by default. Each successful run refreshes the profile's **Bitwarden_Latest.kdbx** once verification succeeds.
@@ -20,7 +20,7 @@ Version **0.1.9** is a pre-release for the **TS-673A**, **x86_64** and **QTS 5.2
 5. Select **Test saved connection**, then **Back up now**. Open the resulting KDBX in KeePass or KeePassXC and check the expected entries and attachments. Select **New profile** to configure another vault with a different folder.
 6. Select **Send test warning** to check delivery through your QNAP notification rule. Look for **TESTWARNUNG** in QuLog.
 
-A self-hosted Bitwarden server needs an HTTPS certificate trusted by the bundled CLI. An existing QPKG installation retains its configuration on upgrade. The backup covers items and fields available to the CLI. Passkey data is stored in a protected field when the CLI supplies it. Native passkey restoration is unavailable. [Security and backup coverage (German)](SECURITY.md)
+For a self-hosted Bitwarden server with a private certificate authority, import its public CA certificate under **Bitwarden and KeePass → CA certificate for the local server**, save the profile and test the saved connection. An existing QPKG installation retains its configuration on upgrade. The backup covers items and fields available to the CLI. Passkey data is stored in a protected field when the CLI supplies it. Native passkey restoration is unavailable. [Security and backup coverage (German)](SECURITY.md)
 
 ## Screenshots
 

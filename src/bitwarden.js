@@ -45,7 +45,11 @@ async function withVault(config, consume, { makeRamDirectory = ramDirectory, exe
         maxBuffer: LIMIT, timeout: 180000, killSignal: 'SIGKILL', windowsHide: true
       });
       return stdout;
-    } catch {
+    } catch (error) {
+      if (step === 'API-Anmeldung' &&
+          /UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|unable to verify the first certificate|unable to get local issuer certificate|self.signed certificate/i.test(error.stderr || '')) {
+        throw new Error('Bitwarden: HTTPS-Zertifikat nicht vertrauenswürdig. Hinterlege das CA-Zertifikat im Sicherungsprofil.');
+      }
       throw new Error('Bitwarden: ' + step + ' fehlgeschlagen.');
     }
   }
@@ -84,6 +88,11 @@ async function withVault(config, consume, { makeRamDirectory = ramDirectory, exe
   }
 
   try {
+    if (config.caCertificate) {
+      const caFile = path.join(ram, 'ca.pem');
+      await fs.writeFile(caFile, config.caCertificate, { mode: 0o600 });
+      commonEnv.NODE_EXTRA_CA_CERTS = caFile;
+    }
     await bw('TLS-Server konfigurieren', ['config', 'server', config.server]);
     await bw('API-Anmeldung', ['login', '--apikey', '--raw'], { BW_CLIENTID: clientId, BW_CLIENTSECRET: clientSecret });
     loggedIn = true;

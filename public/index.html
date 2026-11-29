@@ -72,6 +72,14 @@
               <label><span data-i18n>Separates KeePass-Masterpasswort</span> <input id="kdbxPassword" type="password" minlength="14" autocomplete="new-password"></label>
             </div>
             <p class="health-detail"><span data-i18n>Leere Zugangsdatenfelder behalten den gespeicherten Wert.</span></p>
+            <details id="caSettings" class="ca-settings">
+              <summary><span data-i18n>CA-Zertifikat für den lokalen Server</span> <span id="caSaved" class="health-detail hidden" data-i18n>Gespeichert</span></summary>
+              <p id="caHelp" class="health-detail"><span data-i18n>Wähle das öffentliche Zertifikat deiner Zertifizierungsstelle (.pem, .crt oder .cer) und speichere das Profil.</span></p>
+              <label><span data-i18n>CA-Zertifikat auswählen</span>
+                <input id="caUpload" type="file" accept=".pem,.crt,.cer,.der" aria-describedby="caHelp">
+              </label>
+              <label id="caRemoveOption" class="checkbox hidden"><input id="caRemove" type="checkbox"> <span data-i18n>Gespeichertes CA-Zertifikat entfernen</span></label>
+            </details>
             <button id="testConnection" class="secondary" type="button"><span data-i18n>Gespeicherte Verbindung testen</span></button>
           </section>
           <section class="card">

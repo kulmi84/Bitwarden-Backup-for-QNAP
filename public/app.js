@@ -272,6 +272,11 @@ function showView(view) {
 function renderConfig(settings) {
   for (const id of [...textFields, ...numberFields]) $('#' + id).value = settings[id] ?? '';
   $('#enabled').checked = settings.enabled;
+  $('#caUpload').value = '';
+  $('#caRemove').checked = false;
+  $('#caSettings').open = Boolean(settings.hasCaCertificate);
+  $('#caSaved').classList.toggle('hidden', !settings.hasCaCertificate);
+  $('#caRemoveOption').classList.toggle('hidden', !settings.hasCaCertificate);
   for (const id of secretFields) {
     const input = $('#' + id);
     input.value = '';
@@ -384,6 +389,13 @@ $('#addProfile').addEventListener('click', () => {
   selectProfile('new').catch(error => showNotice(error.message, true));
 });
 
+$('#caUpload').addEventListener('change', () => {
+  if ($('#caUpload').files.length) $('#caRemove').checked = false;
+});
+$('#caRemove').addEventListener('change', event => {
+  if (event.currentTarget.checked) $('#caUpload').value = '';
+});
+
 $('#settings').addEventListener('submit', async event => {
   event.preventDefault();
   const input = {};
@@ -396,6 +408,12 @@ $('#settings').addEventListener('submit', async event => {
   $('#profileSelect').disabled = true;
   $('#addProfile').disabled = true;
   try {
+    const certificate = $('#caUpload').files[0];
+    if (certificate) {
+      if (certificate.size > 16384) throw new Error('Die Zertifikatsdatei darf höchstens 16 KiB groß sein.');
+      const bytes = new Uint8Array(await certificate.arrayBuffer());
+      input.caCertificate = btoa(String.fromCharCode(...bytes));
+    } else if ($('#caRemove').checked) input.caCertificate = null;
     const saved = await request('/api/config', { method: 'PUT', body: JSON.stringify(input) }, profile);
     await loadProfiles();
     await Promise.all([selectProfile(saved.id), updateRuns()]);
