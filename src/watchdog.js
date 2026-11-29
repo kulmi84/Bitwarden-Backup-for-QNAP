@@ -7,7 +7,7 @@ const { encryptedFile } = require('./backup');
 const { assertDistinctTarget, checkOwner, LATEST, targetPath } = require('./targets');
 const { ready } = require('./schedule');
 const { inspectBackup } = require('./kdbx');
-const { mail, qulog } = require('./notifications');
+const { qulog } = require('./notifications');
 const { recordError } = require('./history');
 
 const MAX_AGE = 26 * 3600000;
@@ -43,13 +43,6 @@ async function checkProfile(config, profiles, now) {
       qulog(1, 'Watchdog (' + config.name + '): ' + warning);
       recordError(dirForProfile, { source: 'Watchdog', error: warning });
       state.warnedAt = now;
-    }
-    state.mailedAt = old.mailedAt;
-    if (config.smtpEnabled && (old.warning !== warning || !old.mailedAt || now - old.mailedAt >= 24 * 3600000)) {
-      try {
-        await mail(config, 'Watchdog-Warnung', warning);
-        state.mailedAt = now;
-      } catch (error) { recordError(dirForProfile, { source: 'SMTP', error: error.message }); }
     }
   } else if (old.warnedAt && state.verified) {
     qulog(0, 'Watchdog (' + config.name + '): Gültige aktuelle Sicherung gefunden.');

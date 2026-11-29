@@ -5,11 +5,9 @@ const english = /* locale catalog */ {};
 const $ = selector => document.querySelector(selector);
 const folderState = { path: '/share', parent: null, generation: 0, ready: false, busy: false };
 const API_ROOT = '/BitwardenBackup';
-const textFields = ['name', 'server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpUser', 'smtpFrom', 'smtpTo',
-  'notificationLanguage'];
-const secretFields = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
-const numberFields = ['dailyRetention', 'weeklyRetention', 'monthlyRetention', 'yearlyRetention', 'smtpPort'];
-const flags = ['enabled', 'smtpEnabled', 'notifySuccess'];
+const textFields = ['name', 'server', 'targetDir', 'schedule'];
+const secretFields = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword'];
+const numberFields = ['dailyRetention', 'weeklyRetention', 'monthlyRetention', 'yearlyRetention'];
 let polling;
 let folderOpener;
 let activeProfile;
@@ -270,7 +268,7 @@ function showView(view) {
 
 function renderConfig(settings) {
   for (const id of [...textFields, ...numberFields]) $('#' + id).value = settings[id] ?? '';
-  for (const id of flags) $('#' + id).checked = settings[id];
+  $('#enabled').checked = settings.enabled;
   for (const id of secretFields) {
     const input = $('#' + id);
     input.value = '';
@@ -346,7 +344,7 @@ async function selectProfile(id) {
     renderConfig(settings);
     renderRuns.signature = undefined;
     $('#testConnection').disabled = draft;
-    $('#testMail').disabled = draft;
+    $('#testWarning').disabled = draft;
     await updateStatus();
   } catch (error) {
     select.value = previous || '';
@@ -383,7 +381,7 @@ $('#settings').addEventListener('submit', async event => {
   const input = {};
   for (const id of [...textFields, ...secretFields]) input[id] = $('#' + id).value;
   for (const id of numberFields) input[id] = $('#' + id).valueAsNumber;
-  for (const id of flags) input[id] = $('#' + id).checked;
+  input.enabled = $('#enabled').checked;
   const button = $('#save');
   const profile = activeProfile;
   button.disabled = true;
@@ -405,7 +403,7 @@ $('#settings').addEventListener('submit', async event => {
 for (const [id, endpoint, message] of [
   ['runNow', 'run', 'Sicherung wurde gestartet.'],
   ['testConnection', 'test-connection'],
-  ['testMail', 'test-mail']
+  ['testWarning', 'test-warning']
 ]) {
   const button = $('#' + id);
   button.addEventListener('click', async () => {
@@ -413,7 +411,7 @@ for (const [id, endpoint, message] of [
     button.disabled = true;
     try {
       const result = await request('/api/' + endpoint, { method: 'POST', body: '{}' }, profile);
-      if (activeProfile === profile) showNotice(result.message || message);
+      if (activeProfile === profile) showNotice(result.message || message, result.historySaved === false);
     } catch (error) { if (activeProfile === profile) showNotice(error.message, true); }
     finally {
       if (activeProfile === profile) {

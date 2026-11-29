@@ -39,18 +39,14 @@ const english = Object.freeze({
   "Monatsstände": "Monthly snapshots",
   "Jahresstände": "Yearly snapshots",
   "Der erste erfolgreiche Lauf pro Kalendertag, Kalenderwoche, Monat und Jahr erzeugt den jeweiligen Archivstand.": "The first successful run of each calendar day, week, month and year creates that period's snapshot.",
-  "E-Mail-Benachrichtigungen": "Email notifications",
-  "SMTP-Server": "SMTP server",
-  "Verschlüsselung": "Encryption",
-  "SMTP-Benutzername": "SMTP username",
-  "SMTP-Passwort": "SMTP password",
-  "Absender": "Sender",
-  "Empfänger": "Recipient",
-  "Sprache der E-Mails": "Email language",
-  "Bei Sicherungsfehlern und Watchdog-Warnungen benachrichtigen": "Notify me of backup failures and watchdog warnings",
-  "Auch erfolgreiche Sicherungen melden": "Also notify me of successful backups",
-  "Test-E-Mail senden": "Send test email",
   "Einstellungen speichern": "Save settings",
+  "Testwarnung senden": "Send test warning",
+  "Die Testwarnung erscheint in QuLog. Deine QNAP-Benachrichtigungsregel übernimmt die Zustellung.": "The test warning appears in QuLog. Your QNAP notification rule handles delivery.",
+  "Testwarnung": "Test warning",
+  "Watchdog: TESTWARNUNG – manuell ausgelöster Benachrichtigungstest. Kein tatsächlicher Sicherungsfehler.": "Watchdog: TEST WARNING – manually triggered notification test. Backups are unaffected.",
+  "Testwarnung an QuLog übergeben. Prüfe QuLog und die Zustellung über deine QNAP-Benachrichtigungsregel.": "Test warning sent to QuLog. Check QuLog and delivery through your QNAP notification rule.",
+  "Testwarnung an QuLog übergeben. Der Eintrag konnte nicht in der lokalen Fehlerhistorie gespeichert werden.": "Test warning sent to QuLog. The local error history could not be updated.",
+  "Meldung konnte nicht an QuLog übergeben werden. Prüfe den QNAP-Protokolldienst.": "Could not send the message to QuLog. Check the QNAP logging service.",
   "Fehlerhistorie": "Error history",
   "Die letzten 100 Fehler und Warnungen bleiben auch nach einem App-Neustart erhalten.": "The last 100 errors and warnings are kept across app restarts.",
   "Noch keine Fehler protokolliert.": "No errors logged yet.",
@@ -101,15 +97,10 @@ const english = Object.freeze({
   "Absoluter lokaler Zielpfad erforderlich.": "An absolute local destination path is required.",
   "Zielordner muss in einer verfügbaren QNAP-Freigabe liegen.": "The destination folder must be on an available QNAP share.",
   "Ungültige Sicherungszeit.": "Invalid backup time.",
-  "Wähle STARTTLS oder direktes TLS.": "Choose STARTTLS or implicit TLS.",
   "Je Archivstufe sind 1 bis 3650 Stände zulässig.": "Each retention tier must contain between 1 and 3650 snapshots.",
-  "Ungültiger SMTP-Port.": "Invalid SMTP port.",
   "Ungültiger Wert für ein Zugangsdatenfeld.": "Invalid value in a credential field.",
   "Das separate KeePass-Masterpasswort benötigt mindestens 14 Zeichen und muss sich vom Bitwarden-Masterpasswort unterscheiden.": "The separate KeePass master password must be at least 14 characters and different from your Bitwarden master password.",
-  "Ungültiger SMTP-Hostname.": "Invalid SMTP hostname.",
-  "Pro SMTP-Adressfeld ist eine E-Mail-Adresse zulässig.": "Each SMTP address field accepts one email address.",
   "SMTP-Einstellungen sind unvollständig.": "SMTP settings are incomplete.",
-  "Ungültige E-Mail-Sprache.": "Invalid email language.",
   "Zielordner verfügbar": "Destination folder available",
   "Aktuelle Sicherung fehlt.": "The latest backup is missing.",
   "Zielordner fehlt oder ist nicht verfügbar.": "The destination folder is missing or unavailable.",
@@ -137,7 +128,6 @@ const english = Object.freeze({
   "Speichere zuerst die Zugangsdaten und das KeePass-Masterpasswort.": "Save your credentials and the KeePass master password first.",
   "Sicherung wurde eingereiht.": "Backup queued.",
   "Sicherung wurde gestartet.": "Backup started.",
-  "Test-E-Mail wurde dem SMTP-Server übergeben.": "The test email was handed to the SMTP server.",
   "Nicht gefunden.": "Not found.",
   "Anfrage konnte nicht verarbeitet werden.": "The request could not be processed.",
   "Der Zeitplanstatus konnte nicht verarbeitet werden.": "The schedule status could not be processed.",
@@ -176,13 +166,6 @@ const english = Object.freeze({
   "Archivierte Einträge sind in Archiv-Untergruppen enthalten.": "Archived items are included in archive subgroups.",
   "Ungültige Zeitangaben sind im geschützten Bitwarden-JSON erhalten.": "Invalid timestamps are preserved in the protected Bitwarden JSON field.",
   "Unsichere Anhangsnamen wurden angepasst; Originalnamen sind im Bitwarden-JSON erhalten.": "Unsafe attachment names were adjusted. Original names are preserved in Bitwarden JSON.",
-  "Test-E-Mail": "Test email",
-  "Dies ist eine Test-E-Mail des QNAP-Sicherungsdienstes.": "This is a test email from the QNAP backup service.",
-  "Sicherung erfolgreich": "Backup successful",
-  "Sicherung fehlgeschlagen": "Backup failed",
-  "Die aktuelle KDBX wurde erzeugt und geprüft.": "The latest KDBX was created and verified.",
-  "Die Sicherung ist fehlgeschlagen. Details stehen in der App.": "The backup failed. See the app for details.",
-  "Watchdog-Warnung": "Watchdog warning",
   "Bitwarden: Einträge fehlgeschlagen.": "Bitwarden: Could not read entries.",
   "Bitwarden: unerwartete Antwort beim Lesen von Einträge.": "Bitwarden: Unexpected response while reading entries.",
   "Bitwarden: Ordner fehlgeschlagen.": "Bitwarden: Could not read folders.",
@@ -200,8 +183,4 @@ const english = Object.freeze({
   "Bitwarden: Abmelden fehlgeschlagen.": "Bitwarden: Sign-out failed."
 });
 
-function translate(message, language) {
-  return language === 'en' && Object.hasOwn(english, message) ? english[message] : message;
-}
-
-module.exports = { english, translate };
+module.exports = { english };

@@ -15,7 +15,7 @@ const { withVault } = require('./bitwarden');
 const { createSubfolder, listFolders } = require('./folders');
 const { loadHistory, recordError } = require('./history');
 const { loadRuns, recordRun, recentRuns } = require('./runs');
-const { mail, qulog } = require('./notifications');
+const { sendTestWarning, qulog } = require('./notifications');
 const { english } = require('./i18n');
 const { stateFile } = require('./watchdog');
 const { version } = require('../package.json');
@@ -30,7 +30,7 @@ const script = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8')
   .replace('/* locale catalog */ {}', () => JSON.stringify(english).replace(/</g, '\\u003c'));
 const scheduledFile = id => path.join(profileDirectory(id), 'scheduled.json');
 const verifiedFile = id => path.join(profileDirectory(id), 'verified.json');
-let { profiles } = loadConfig();
+let { profiles } = loadConfig({ migrate: true });
 let operation = null;
 const queue = new Map();
 const connections = new Map();
@@ -64,7 +64,7 @@ function validatedSettings(input, config) {
   if (typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 80 ||
       /[\x00-\x1f\x7f]/.test(input.name)) throw new Error('Gib einen Profilnamen mit maximal 80 Zeichen ein.');
   next.name = input.name.trim();
-  for (const key of ['server', 'targetDir', 'schedule', 'smtpMode', 'smtpHost', 'smtpFrom', 'smtpTo', 'smtpUser']) {
+  for (const key of ['server', 'targetDir', 'schedule']) {
     const value = input[key];
     if (typeof value !== 'string' || value.length > 512 || /[\x00-\x1f\x7f]/.test(value)) {
       throw new Error('Ungültige Einstellungen.');
@@ -83,18 +83,11 @@ function validatedSettings(input, config) {
   catch { throw new Error('Zielordner muss in einer verfügbaren QNAP-Freigabe liegen.'); }
   assertDistinctTarget(next, profiles);
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.schedule)) throw new Error('Ungültige Sicherungszeit.');
-  if (!['starttls', 'tls'].includes(next.smtpMode)) throw new Error('Wähle STARTTLS oder direktes TLS.');
   for (const { setting } of periods) {
     if (!validRetention(input[setting])) throw new Error('Je Archivstufe sind 1 bis 3650 Stände zulässig.');
     next[setting] = input[setting];
   }
-  if (!Number.isInteger(input.smtpPort) || input.smtpPort < 1 || input.smtpPort > 65535) throw new Error('Ungültiger SMTP-Port.');
-  next.smtpPort = input.smtpPort;
-  if (input.notificationLanguage !== undefined) {
-    if (!['de', 'en'].includes(input.notificationLanguage)) throw new Error('Ungültige E-Mail-Sprache.');
-    next.notificationLanguage = input.notificationLanguage;
-  }
-  for (const key of ['enabled', 'smtpEnabled', 'notifySuccess']) next[key] = input[key] === true;
+  next.enabled = input.enabled === true;
   for (const key of secretNames) {
     if (input[key] === '' || input[key] === undefined) continue;
     if (typeof input[key] !== 'string' || input[key].length > 1024 || /[\x00\r\n]/.test(input[key])) {
@@ -109,12 +102,6 @@ function validatedSettings(input, config) {
   if (next.secrets.kdbxPassword !== config.secrets.kdbxPassword) {
     next.passwordVersion = randomBytes(16).toString('hex');
   }
-  if (next.smtpHost && !/^[a-z0-9][a-z0-9.-]*$/i.test(next.smtpHost)) throw new Error('Ungültiger SMTP-Hostname.');
-  for (const key of ['smtpFrom', 'smtpTo']) {
-    if (next[key] && !/^[^\s@,<>:;]+@[a-z0-9.-]+$/i.test(next[key])) throw new Error('Pro SMTP-Adressfeld ist eine E-Mail-Adresse zulässig.');
-  }
-  if (next.smtpEnabled && (!next.smtpHost || !next.smtpFrom || !next.smtpTo ||
-      (next.smtpUser && !next.secrets.smtpPassword))) throw new Error('SMTP-Einstellungen sind unvollständig.');
   checkOwner(next.targetDir, next);
   if (next.targetDir !== config.targetDir || !next.configuredAt) next.configuredAt = Date.now();
   return next;
@@ -190,12 +177,6 @@ async function executeBackup(current, trigger) {
   try {
     recordRun(profileDirectory(current.id), { startedAt, finishedAt: new Date().toISOString(), results: [item] }, trigger);
   } catch { note(current.id, 'Sicherung', 'Sicherungsverlauf konnte nicht gespeichert werden.'); }
-  if (current.smtpEnabled && (!item.ok || current.notifySuccess)) {
-    try {
-      await mail(current, item.ok ? 'Sicherung erfolgreich' : 'Sicherung fehlgeschlagen',
-        item.ok ? 'Die aktuelle KDBX wurde erzeugt und geprüft.' : 'Die Sicherung ist fehlgeschlagen. Details stehen in der App.');
-    } catch (error) { note(current.id, 'SMTP', error.message); }
-  }
 }
 
 async function drainQueue() {
@@ -223,7 +204,7 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/profiles', '/config', '/status', '/folders', '/create-folder', '/run', '/test-connection', '/test-mail']);
+const routes = new Set(['/profiles', '/config', '/status', '/folders', '/create-folder', '/run', '/test-connection', '/test-warning']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -294,11 +275,14 @@ async function api(req, res, route) {
       json(res, 202, { accepted: true, message: operation ? 'Sicherung wurde eingereiht.' : 'Sicherung wurde gestartet.' });
       void drainQueue();
       return;
-    case 'POST /test-mail':
+    case 'POST /test-warning':
       try {
-        await mail(config, 'Test-E-Mail', 'Dies ist eine Test-E-Mail des QNAP-Sicherungsdienstes.');
-        return json(res, 200, { message: 'Test-E-Mail wurde dem SMTP-Server übergeben.' });
-      } catch (error) { return json(res, 502, { error: error.message }); }
+        const result = await sendTestWarning(profileDirectory(id));
+        const message = result.historySaved ?
+          'Testwarnung an QuLog übergeben. Prüfe QuLog und die Zustellung über deine QNAP-Benachrichtigungsregel.' :
+          'Testwarnung an QuLog übergeben. Der Eintrag konnte nicht in der lokalen Fehlerhistorie gespeichert werden.';
+        return json(res, 200, { ...result, message });
+      } catch (error) { return json(res, 503, { error: error.message }); }
     default:
       return json(res, 404, { error: 'Nicht gefunden.' });
   }

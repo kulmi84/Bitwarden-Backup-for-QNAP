@@ -10,13 +10,13 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.7_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.7_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.8_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.8_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
 3. Über HTTPS in QTS als Administrator anmelden und **Bitwarden Backup** vom QTS-Desktop öffnen. Die App zeigt direkt das Sicherungsprofil.
 4. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
-5. Optional SMTP einrichten und speichern. Port 587 mit STARTTLS oder Port 465 mit direktem TLS sind übliche Einstellungen. Die Test-E-Mail prüft die Übergabe an den SMTP-Server. Die Zustellung lässt sich im Postfach prüfen.
+5. Unter **Sicherung → Testwarnung senden** kannst du die vorhandene QNAP-Benachrichtigungsregel prüfen. Suche in QuLog nach **TESTWARNUNG** unter **Bitwarden Backup**. Die App bestätigt die Übergabe an QuLog. Die Benachrichtigungsregel in QTS steuert die Zustellung.
 
-Der Browser merkt sich die über **Sprache** gewählte Sprache der Weboberfläche. Die **Sprache der E-Mails** wird pro Sicherungsprofil gespeichert.
+Der Browser merkt sich die über **Sprache** gewählte Sprache der Weboberfläche.
 
 Im Dialog **Zielordner auswählen** kannst du innerhalb einer bestehenden Freigabe **Neuer Unterordner** wählen. Nach **Anlegen** zeigt der Dialog den neuen Ordner. Über **Diesen Ordner verwenden** übernimmst du ihn in das Profil.
 

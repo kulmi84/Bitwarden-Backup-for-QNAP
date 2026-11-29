@@ -1,6 +1,11 @@
 
 # Änderungen
 
+## 0.1.8
+
+- Benachrichtigungen laufen wie bei Google Calendar Backup über QuLog und die QTS-Benachrichtigungsregeln.
+- **Testwarnung senden** steht unter **Sicherung** zur Verfügung. Das Update entfernt die alten SMTP-Einstellungen aus der Profilkonfiguration.
+
 ## 0.1.7
 
 - Im Zielordner-Dialog lassen sich Unterordner innerhalb einer QNAP-Freigabe anlegen und direkt auswählen.

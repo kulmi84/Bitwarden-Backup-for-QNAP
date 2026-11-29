@@ -11,11 +11,12 @@ const qnapMode = process.env.BWB_QNAP_MODE === '1';
 const DEFAULT_PROFILE = 'default';
 const defaults = {
   server: 'https://vault.bitwarden.eu', targetDir: '/share/Sicherung/Bitwarden',
-  schedule: '03:00', enabled: true, smtpPort: 587,
-  ...Object.fromEntries(periods.map(({ setting, limit }) => [setting, limit])),
-  smtpEnabled: false, smtpMode: 'starttls', notifySuccess: false, notificationLanguage: 'de'
+  schedule: '03:00', enabled: true,
+  ...Object.fromEntries(periods.map(({ setting, limit }) => [setting, limit]))
 };
-const secretNames = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword', 'smtpPassword'];
+const secretNames = ['clientId', 'clientSecret', 'masterPassword', 'kdbxPassword'];
+const legacyMailFields = ['smtpHost', 'smtpPort', 'smtpMode', 'smtpUser', 'smtpFrom', 'smtpTo',
+  'smtpEnabled', 'notifySuccess', 'notificationLanguage'];
 const secretFile = path.join(dataDir, 'local.key');
 const configFile = path.join(dataDir, 'config.json');
 
@@ -37,7 +38,7 @@ function atomicJson(file, value) {
   }
 }
 
-function loadConfig() {
+function loadConfig({ migrate = false } = {}) {
   const saved = readJson(configFile);
   if (!saved) return { profiles: [newProfile(DEFAULT_PROFILE)] };
   const { sealed, profiles, retention, ...publicConfig } = saved;
@@ -47,19 +48,36 @@ function loadConfig() {
   cipher.setAAD(Buffer.from('BitwardenBackup/config/v1'));
   cipher.setAuthTag(tag);
   const secrets = JSON.parse(Buffer.concat([cipher.update(encrypted), cipher.final()]));
+  let stale = false;
+  function currentProfile(profile, values) {
+    const filtered = { ...profile };
+    for (const field of legacyMailFields) {
+      if (Object.hasOwn(filtered, field)) {
+        stale = true;
+        delete filtered[field];
+      }
+    }
+    if (Object.hasOwn(values, 'smtpPassword')) stale = true;
+    return { ...defaults, ...filtered, secrets: Object.fromEntries(
+      secretNames.filter(key => Object.hasOwn(values, key)).map(key => [key, values[key]])) };
+  }
+  let result;
   if (profiles) {
     if (!Array.isArray(profiles) || !profiles.length || new Set(profiles.map(profile => profile.id)).size !== profiles.length) {
       throw new Error('Ungültige Sicherungsprofile.');
     }
-    return { profiles: profiles.map(profile => {
+    result = { profiles: profiles.map(profile => {
       profileDirectory(profile.id);
       if (!Object.hasOwn(secrets, profile.id) || !secrets[profile.id]) throw new Error('Profil-Zugangsdaten fehlen.');
-      return { ...defaults, ...profile, secrets: secrets[profile.id] };
+      return currentProfile(profile, secrets[profile.id]);
     }) };
+  } else {
+    const migrated = validRetention(retention) ? { dailyRetention: retention } : {};
+    const profile = currentProfile({ ...newProfile(DEFAULT_PROFILE), ...migrated, ...publicConfig }, secrets);
+    result = { profiles: [{ ...profile, legacyTarget: profile.targetDir, legacySource: profileSource(profile) }] };
   }
-  const migrated = validRetention(retention) ? { dailyRetention: retention } : {};
-  const profile = { ...newProfile(DEFAULT_PROFILE), ...migrated, ...publicConfig, secrets };
-  return { profiles: [{ ...profile, legacyTarget: profile.targetDir, legacySource: profileSource(profile) }] };
+  if (migrate && stale) saveConfig(result);
+  return result;
 }
 
 function newProfile(id) {

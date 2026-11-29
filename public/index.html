@@ -94,29 +94,12 @@
               <label><span data-i18n>Jahresstände</span> <input id="yearlyRetention" type="number" min="1" max="3650" required></label>
             </div>
             <p class="health-detail"><span data-i18n>Der erste erfolgreiche Lauf pro Kalendertag, Kalenderwoche, Monat und Jahr erzeugt den jeweiligen Archivstand.</span></p>
-          </section>
-          <section class="card">
-            <h2><span data-i18n>E-Mail-Benachrichtigungen</span></h2>
-            <div class="settings-grid">
-              <label><span data-i18n>SMTP-Server</span> <input id="smtpHost"></label>
-              <label>Port <input id="smtpPort" type="number" min="1" max="65535" required></label>
-              <label><span data-i18n>Verschlüsselung</span> <select id="smtpMode"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
-              <label><span data-i18n>SMTP-Benutzername</span> <input id="smtpUser" autocomplete="off"></label>
-              <label><span data-i18n>SMTP-Passwort</span> <input id="smtpPassword" type="password" autocomplete="new-password"></label>
-              <label><span data-i18n>Absender</span> <input id="smtpFrom" type="email"></label>
-              <label><span data-i18n>Empfänger</span> <input id="smtpTo" type="email"></label>
-              <label><span data-i18n>Sprache der E-Mails</span>
-                <select id="notificationLanguage">
-                  <option value="de" lang="de">Deutsch</option>
-                  <option value="en" lang="en">English</option>
-                </select>
-              </label>
+            <div class="actions">
+              <button id="save" class="primary" type="submit"><span data-i18n>Einstellungen speichern</span></button>
+              <button id="testWarning" class="secondary" type="button"><span data-i18n>Testwarnung senden</span></button>
             </div>
-            <label class="checkbox"><input id="smtpEnabled" type="checkbox"> <span data-i18n>Bei Sicherungsfehlern und Watchdog-Warnungen benachrichtigen</span></label>
-            <label class="checkbox"><input id="notifySuccess" type="checkbox"> <span data-i18n>Auch erfolgreiche Sicherungen melden</span></label>
-            <button id="testMail" class="secondary" type="button"><span data-i18n>Test-E-Mail senden</span></button>
+            <p class="health-detail"><span data-i18n>Die Testwarnung erscheint in QuLog. Deine QNAP-Benachrichtigungsregel übernimmt die Zustellung.</span></p>
           </section>
-          <div class="save-row"><button id="save" class="primary" type="submit"><span data-i18n>Einstellungen speichern</span></button></div>
         </form>
         <details class="card" data-profile-status>
           <summary><span data-i18n>Fehlerhistorie</span> <span id="errorCount"></span></summary>

@@ -232,19 +232,18 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.equal(mismatchedHost, 403);
   const settings = await (await get('/config')).json();
   assert.equal(settings.server, 'https://vault.bitwarden.eu');
-  assert.equal(settings.notificationLanguage, 'de');
+  assert.equal(settings.smtpEnabled, undefined);
+  assert.equal(settings.hasSecret.smtpPassword, undefined);
   assert.deepEqual([settings.dailyRetention, settings.weeklyRetention, settings.monthlyRetention, settings.yearlyRetention],
     [30, 12, 12, 5]);
   const unsafeUpdate = await fetch(base + '/api/config', {
-    method: 'PUT', headers, body: JSON.stringify({ ...settings, yearlyRetention: 0, targetDir: dir,
-      smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' })
+    method: 'PUT', headers, body: JSON.stringify({ ...settings, yearlyRetention: 0, targetDir: dir })
   });
   assert.equal(unsafeUpdate.status, 400);
   const cloudDir = path.join(dir, 'cloud');
   const localDir = path.join(dir, 'local');
   const futureHour = String((new Date().getHours() + 6) % 24).padStart(2, '0');
-  const cloudSettings = { ...settings, ...config.secrets, targetDir: cloudDir, name: 'Cloud', schedule: futureHour + ':00',
-    smtpHost: '', smtpFrom: '', smtpTo: '', smtpUser: '' };
+  const cloudSettings = { ...settings, ...config.secrets, targetDir: cloudDir, name: 'Cloud', schedule: futureHour + ':00' };
   const putProfile = (profile, definition) => fetch(base + '/api/config', {
     method: 'PUT', headers: { ...headers, 'X-BWB-Profile': profile }, body: JSON.stringify(definition)
   });
@@ -264,10 +263,6 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.equal(localProfile.dailyRetention, 7);
   const configuredLocal = await putProfile(localProfile.id, { ...localSettings, targetDir: localDir, clientSecret: 'local-secret' });
   assert.equal(configuredLocal.status, 200);
-  const englishMail = await putProfile(localProfile.id, {
-    ...localSettings, targetDir: localDir, notificationLanguage: 'en'
-  });
-  assert.equal((await englishMail.json()).notificationLanguage, 'en');
   assert.deepEqual((await (await get('/api/profiles')).json()).map(profile => profile.name), ['Cloud', 'Lokal']);
   const saved = await fs.readFile(path.join(dir, 'config.json'), 'utf8');
   for (const secret of Object.values(config.secrets)) assert.ok(!saved.includes(secret));
@@ -323,7 +318,7 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
 test('QTS-Proxy-Pfade öffnen das Dashboard ohne eigene Anmeldeabfrage', async t => {
   const dir = await temporary(t);
   const env = { ...process.env, BWB_DATA_DIR: dir, BWB_PORT: '0', BWB_QNAP_MODE: '1' };
-  const app = await startServer(t, env);
+  const app = await startServer(t, env, './test/fixture-notifications.cjs');
   const headers = { 'Content-Type': 'application/json', 'X-Bitwarden-Backup': '1' };
   const loopback = new URL(app.base).origin;
   for (const suffix of [
@@ -342,6 +337,17 @@ test('QTS-Proxy-Pfade öffnen das Dashboard ohne eigene Anmeldeabfrage', async t
   assert.equal((await run({ Origin: 'https://nas.example.test', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.equal((await fetch(app.base + '/api/profiles')).status, 403);
   assert.equal((await run({ Origin: 'https://nas.example.test' })).status, 400);
+  const notify = suffix => fetch(app.base + suffix, {
+    method: 'POST', headers: { ...headers, Origin: 'https://nas.example.test' }, body: '{}'
+  });
+  assert.equal((await notify('/api/test-mail')).status, 404);
+  const warning = await notify('/test-warning/');
+  assert.equal(warning.status, 200);
+  assert.equal((await warning.json()).qulogAccepted, true);
+  const state = await (await fetch(app.base + '/api/status', { headers })).json();
+  assert.equal(state.errors[0].source, 'Testwarnung');
+  assert.match(state.errors[0].error, /TESTWARNUNG/);
+  assert.deepEqual(state.runs, []);
   for (const suffix of ['/api/create-folder', '/create-folder/']) {
     const response = await fetch(app.base + suffix, {
       method: 'POST', headers: { ...headers, Origin: 'https://nas.example.test' },
@@ -358,15 +364,15 @@ test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung mi
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(Buffer.from('BitwardenBackup/config/v1'));
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ clientId: 'test-id' })), cipher.final()]);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ clientId: 'test-id', smtpPassword: 'old-smtp' })), cipher.final()]);
   const sealed = [nonce, cipher.getAuthTag(), encrypted].map(value => value.toString('base64')).join('.');
   await fs.writeFile(path.join(env.BWB_DATA_DIR, 'local.key'), key);
   await fs.writeFile(path.join(env.BWB_DATA_DIR, 'config.json'),
-    JSON.stringify({ sealed, retention: 17, targetDir: '/share/Sicherung/Alt', schedule: '06:30' }));
+    JSON.stringify({ sealed, retention: 17, targetDir: '/share/Sicherung/Alt', schedule: '06:30', smtpHost: 'old.example.test' }));
   const child = spawn(process.execPath, ['-e', [
     "const assert = require('node:assert/strict')",
     "const { saveConfig, loadConfig } = require('./src/config')",
-    "const migrated = loadConfig()",
+    "const migrated = loadConfig({ migrate: true })",
     "const [config] = migrated.profiles",
     "assert.equal(config.id, 'default')",
     "assert.equal(config.legacyTarget, '/share/Sicherung/Alt')",
@@ -374,8 +380,18 @@ test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung mi
     "assert.equal(config.dailyRetention, 17)",
     "assert.equal(config.weeklyRetention, 12)",
     "assert.equal(config.secrets.clientId, 'test-id')",
-    "saveConfig(migrated)",
+    "assert.equal(config.smtpHost, undefined)",
+    "assert.equal(config.secrets.smtpPassword, undefined)",
+    "saveConfig({ profiles: [{ ...config, smtpEnabled: true, secrets: { ...config.secrets, smtpPassword: 'old-smtp' } }] })",
+    "assert.deepEqual(loadConfig({ migrate: true }), migrated)",
     "assert.deepEqual(loadConfig(), migrated)"
   ].join(';')], { env, stdio: 'inherit' });
   assert.equal((await once(child, 'close'))[0], 0);
+  const saved = JSON.parse(await fs.readFile(path.join(env.BWB_DATA_DIR, 'config.json'), 'utf8'));
+  assert.equal(saved.profiles[0].smtpEnabled, undefined);
+  const [iv, tag, ciphertext] = saved.sealed.split('.').map(part => Buffer.from(part, 'base64'));
+  const decipher = require('node:crypto').createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAAD(Buffer.from('BitwardenBackup/config/v1'));
+  decipher.setAuthTag(tag);
+  assert.deepEqual(JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()])), { default: { clientId: 'test-id' } });
 });

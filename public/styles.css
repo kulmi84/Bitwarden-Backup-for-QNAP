@@ -154,7 +154,6 @@ select { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cb
 .checkbox { display: flex; align-items: center; margin: 13px 0; }
 .checkbox input { width: 16px; min-height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--blue); }
 #settings { display: block; }
-.save-row { margin: 0 0 18px; }
 footer { display: flex; align-items: center; justify-content: space-between; }
 .folder-row svg { width: 22px; fill: #f5b400; }
 @media (max-width: 720px) {
