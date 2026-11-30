@@ -347,7 +347,8 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
     await fs.writeFile(path.join(profileDir, 'scheduled.json'), JSON.stringify({ day: localDay(new Date()), pending: true }));
   }
   const trace = path.join(dir, 'cli-trace.txt');
-  const restarted = await startServer(t, { ...env, BWB_TEST_TRACE: trace }, './test/fixture-cli.cjs');
+  const gate = path.join(dir, 'pause-backup');
+  const restarted = await startServer(t, { ...env, BWB_TEST_TRACE: trace, BWB_TEST_GATE: gate }, './test/fixture-cli.cjs');
   const restored = await fetch(restarted.base + '/api/config', { headers: { ...headers, 'X-BWB-Profile': localProfile.id } });
   assert.equal((await restored.json()).hasCaCertificate, true);
   const historyFiles = [dir, localState].map(root => path.join(root, 'run-history.json'));
@@ -380,9 +381,37 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   ]);
   assert.deepEqual(await getRuns(localProfile.id), combined);
   assert.deepEqual(await getRuns('new'), combined);
-  await fs.writeFile(historyFiles[1], 'invalid JSON');
-  assert.deepEqual(await getRuns('new'), [combined[1]]);
   assert.equal(await fs.readFile(trace, 'utf8'), 'start user.test\ndone user.test\nstart user.local\ndone user.local\n');
+  const saveProfile = (profile, definition) => fetch(restarted.base + '/api/config', {
+    method: 'PUT', headers: { ...headers, 'X-BWB-Profile': profile }, body: JSON.stringify(definition)
+  });
+  assert.equal((await saveProfile(localProfile.id, { ...localUpdate, enabled: false })).status, 200);
+  assert.equal((await saveProfile('new', {
+    ...settings, name: 'Unvollständig', targetDir: path.join(dir, 'incomplete'), enabled: false
+  })).status, 200);
+  const runAll = () => fetch(restarted.base + '/api/run-all', { method: 'POST', headers });
+  await fs.writeFile(gate, '');
+  try {
+    const batch = await runAll();
+    assert.equal(batch.status, 202);
+    assert.deepEqual(await batch.json(), { queued: 2, busy: 0, incomplete: 1 });
+    const repeated = await runAll();
+    assert.equal(repeated.status, 200);
+    assert.deepEqual(await repeated.json(), { queued: 0, busy: 2, incomplete: 1 });
+  } finally { await fs.rm(gate); }
+  let updatedRuns;
+  const batchDeadline = Date.now() + 15000;
+  do {
+    updatedRuns = await getRuns('new');
+    if (updatedRuns.length === 4) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  } while (Date.now() < batchDeadline);
+  assert.deepEqual(updatedRuns.map(run => [run.profileName, run.trigger, run.complete]), [
+    ['Lokal', 'manual', true], ['Cloud', 'manual', true], ['Lokal', 'schedule', true], ['Cloud', 'schedule', true]
+  ]);
+  assert.equal(await fs.readFile(trace, 'utf8'), 'start user.test\ndone user.test\nstart user.local\ndone user.local\n'.repeat(2));
+  await fs.writeFile(historyFiles[1], 'invalid JSON');
+  assert.deepEqual(await getRuns('new'), updatedRuns.filter(run => run.profileId === 'default'));
   const cloudBytes = await fs.readFile(latest);
   const localBytes = await fs.readFile(path.join(localDir, LATEST));
   assert.deepEqual(await inspectBackup(cloudBytes, password), { entries: 1, attachments: 0 });
@@ -414,6 +443,11 @@ test('QTS-Proxy-Pfade öffnen das Dashboard ohne eigene Anmeldeabfrage', async t
   assert.equal((await run({ Origin: 'https://nas.example.test', 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.equal((await fetch(app.base + '/api/profiles')).status, 403);
   assert.equal((await run({ Origin: 'https://nas.example.test' })).status, 400);
+  const runAll = origin => fetch(app.base + '/run-all/', { method: 'POST', headers: { ...headers, Origin: origin } });
+  assert.equal((await runAll('http://nas.example.test')).status, 403);
+  const emptyBatch = await runAll('https://nas.example.test');
+  assert.equal(emptyBatch.status, 400);
+  assert.equal((await emptyBatch.json()).error, 'Richte mindestens ein Sicherungsprofil vollständig ein.');
   const notify = suffix => fetch(app.base + suffix, {
     method: 'POST', headers: { ...headers, Origin: 'https://nas.example.test' }, body: '{}'
   });

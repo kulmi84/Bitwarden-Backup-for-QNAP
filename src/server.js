@@ -205,7 +205,7 @@ async function drainQueue() {
   if (operation || !queue.size) return;
   const [id, job] = queue.entries().next().value;
   queue.delete(id);
-  operation = { id, label: 'Sicherung läuft' };
+  operation = { id, label: 'Sicherung läuft', backup: true };
   try {
     if (job.day) atomicJson(scheduledFile(id), { day: job.day });
     await executeBackup(job.profile, job.day ? 'schedule' : 'manual');
@@ -226,7 +226,8 @@ function servePage(res) {
     .replace('<!-- script -->', () => '<script nonce="' + nonce + '">' + script + '</script>'));
 }
 
-const routes = new Set(['/profiles', '/config', '/status', '/runs', '/folders', '/create-folder', '/run', '/test-connection', '/test-warning']);
+const routes = new Set(['/profiles', '/config', '/status', '/runs', '/folders', '/create-folder', '/run', '/run-all',
+  '/test-connection', '/test-warning']);
 
 async function api(req, res, route) {
   if (req.headers['x-bitwarden-backup'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site') {
@@ -243,6 +244,25 @@ async function api(req, res, route) {
   }
   if (endpoint === 'GET /profiles') {
     return json(res, 200, profiles.map(({ id, name }) => ({ id, name })));
+  }
+  if (endpoint === 'POST /run-all') {
+    const result = { queued: 0, busy: 0, incomplete: 0 };
+    for (const profile of profiles) {
+      if (!ready(profile)) {
+        result.incomplete++;
+      } else if (queue.has(profile.id) || (operation?.backup && operation.id === profile.id)) {
+        result.busy++;
+      } else {
+        queue.set(profile.id, { profile });
+        result.queued++;
+      }
+    }
+    if (!result.queued && !result.busy) {
+      return json(res, 400, { error: 'Richte mindestens ein Sicherungsprofil vollständig ein.' });
+    }
+    json(res, result.queued ? 202 : 200, result);
+    void drainQueue();
+    return;
   }
   if (endpoint === 'GET /runs') {
     const now = Date.now();

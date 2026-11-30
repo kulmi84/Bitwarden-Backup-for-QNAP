@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.12
+
+- **Alle Tresore sichern** startet einen manuellen Lauf für alle vollständig eingerichteten Profile. Die Ergebnisse erscheinen pro Profil im gemeinsamen Sicherungsverlauf.
+
 ## 0.1.11
 
 - KDBX-Dateien übernehmen die Gruppe und die Lese- und Schreibrechte für Gruppe und übrige Benutzer vom Zielordner. Beim nächsten erfolgreichen Lauf werden vorhandene Sicherungen des Profils ebenfalls angeglichen.

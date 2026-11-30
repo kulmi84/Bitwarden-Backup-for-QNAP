@@ -426,6 +426,24 @@ $('#settings').addEventListener('submit', async event => {
   }
 });
 
+$('#runAll').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { queued, busy, incomplete } = await request('/api/run-all', { method: 'POST', body: '{}' }, null);
+    const counts = [
+      queued && `${queued} ${t('zur Sicherung eingereiht')}`,
+      busy && `${busy} ${t('bereits aktiv oder eingereiht')}`,
+      incomplete && `${incomplete} ${t('nicht vollständig eingerichtet')}`
+    ];
+    showNotice(counts.filter(Boolean).join(' · '));
+  } catch (error) { showNotice(error.message, true); }
+  finally {
+    button.disabled = false;
+    await updateStatus().catch(() => {});
+  }
+});
+
 for (const [id, endpoint, message] of [
   ['runNow', 'run', 'Sicherung wurde gestartet.'],
   ['testConnection', 'test-connection'],

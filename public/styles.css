@@ -38,6 +38,7 @@ button:disabled { opacity: .55; cursor: default; }
 form { display: grid; gap: 15px; }
 .status-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 15px; margin-bottom: 18px; }
 .status-row .card { margin: 0; }
+.backup-actions { display: grid; gap: 8px; }
 .status { display: grid; gap: 5px; }
 .status span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .status strong { font-size: 16px; }

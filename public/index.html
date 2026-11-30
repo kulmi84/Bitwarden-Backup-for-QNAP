@@ -44,7 +44,10 @@
         <section class="status-row" data-profile-status>
           <div class="card status"><span>Status</span><strong id="runState"><span data-i18n>Bereit</span></strong></div>
           <div class="card status"><span><span data-i18n>Letzte erfolgreiche Sicherung</span></span><strong id="lastRun"><span data-i18n>Noch keine</span></strong></div>
-          <button id="runNow" class="primary" type="button"><span data-i18n>Jetzt sichern</span></button>
+          <div class="backup-actions">
+            <button id="runNow" class="primary" type="button"><span data-i18n>Jetzt sichern</span></button>
+            <button id="runAll" class="secondary" type="button"><span data-i18n>Alle Tresore sichern</span></button>
+          </div>
         </section>
         <section class="card" data-profile-status>
           <h2><span data-i18n>Übersicht</span></h2>
