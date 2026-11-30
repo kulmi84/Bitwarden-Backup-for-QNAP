@@ -151,6 +151,7 @@ const english = Object.freeze({
   "KDBX-Konvertierung fehlgeschlagen. Es wurde keine aktuelle Sicherung übernommen.": "KDBX conversion failed. The latest backup was kept.",
   "KDBX-Integritätsprüfung oder atomare Übernahme fehlgeschlagen.": "KDBX verification or atomic publication failed.",
   "Aufbewahrung konnte nicht vollständig angewendet werden.": "The retention policy could not be fully applied.",
+  "Dateirechte älterer Sicherungen konnten nicht vollständig angeglichen werden.": "Permissions on older backups could not all be aligned with the destination folder.",
   "Das Dateisystem konnte die abschließende Verzeichnissynchronisierung nicht bestätigen.": "The file system could not confirm the final directory sync.",
   "Letzte gültige Sicherung ist älter als 26 Stunden oder hat einen unplausiblen Zeitstempel.": "The last valid backup is more than 26 hours old or has an unexpected timestamp.",
   "Aktuelle KDBX-Datei konnte nicht gelesen oder entschlüsselt werden.": "The latest KDBX file could not be read or decrypted.",

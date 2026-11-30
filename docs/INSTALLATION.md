@@ -10,7 +10,7 @@
 
 ## Installieren und einrichten
 
-1. **BitwardenBackup_0.1.10_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.10_x86_64.qpkg** berechnen und vergleichen.
+1. **BitwardenBackup_0.1.11_x86_64.qpkg** und die **.sha256**-Datei herunterladen. In PowerShell den SHA-256-Wert mit **Get-FileHash -Algorithm SHA256 .\BitwardenBackup_0.1.11_x86_64.qpkg** berechnen und vergleichen.
 2. In QTS **App Center → Manuell installieren** wählen. Die Testversion ist unsigniert. Falls QTS sie blockiert, die Installationsrichtlinie für unsignierte Pakete prüfen und das geprüfte Paket bewusst zulassen.
 3. Über HTTPS in QTS als Administrator anmelden und **Bitwarden Backup** vom QTS-Desktop öffnen. Die App zeigt direkt das Sicherungsprofil.
 4. Bitwarden-Zugang, separates KeePass-Masterpasswort, Ordner und Zeitplan speichern. **Gespeicherte Verbindung testen** und danach **Jetzt sichern** wählen. Die angezeigten Eintrags- und Anhangszahlen mit dem erwarteten Tresorinhalt vergleichen.
@@ -25,6 +25,8 @@ Im Dialog **Zielordner auswählen** kannst du innerhalb einer bestehenden Freiga
 Die App startet mit QTS, wenn sie aktiviert ist. Der Dienst bindet an **127.0.0.1:19885**. Die Überwachung läuft stündlich zur Minute 35 über eine eigene QTS-Cronzeile. Sie bleibt während eines vorübergehenden App-Stopps aktiv. Verpasste tägliche Sicherungen werden nicht nachgeholt. Nach einer Änderung des KeePass-Masterpassworts eine neue Sicherung ausführen. Ältere Archive behalten ihr ursprüngliches Passwort.
 
 Updates derselben Paket-ID erhalten die Einstellungen in **/etc/config/BitwardenBackup**. Bei Deinstallation über App Center wird der Watchdog-Eintrag entfernt. Backups und das private Konfigurationsverzeichnis bleiben für Wiederherstellung oder Neuinstallation erhalten. Wenn du die App endgültig entfernst, entferne die dort gespeicherten Zugangsdaten nach Bedarf über die Administratorshell.
+
+Die KDBX-Dateien übernehmen die Gruppe und die Lese- und Schreibrechte für Gruppe und übrige Benutzer vom jeweiligen Zielordner. Nach dem Update gleicht **Jetzt sichern** auch vorhandene, der App gehörende KDBX-Archive des Profils an. Der Zugriff über Windows setzt weiterhin Leserechte für das verwendete NAS-Konto auf der Freigabe und im Zielordner voraus.
 
 ## Lokalen Tresor und Cloud-Tresor einrichten
 

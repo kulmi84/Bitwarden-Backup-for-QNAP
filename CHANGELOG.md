@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.11
+
+- KDBX-Dateien übernehmen die Gruppe und die Lese- und Schreibrechte für Gruppe und übrige Benutzer vom Zielordner. Beim nächsten erfolgreichen Lauf werden vorhandene Sicherungen des Profils ebenfalls angeglichen.
+
 ## 0.1.10
 
 - Öffentliche CA-Zertifikate lassen sich pro Sicherungsprofil in der Weboberfläche importieren, ersetzen und entfernen.

@@ -87,6 +87,8 @@ test('KDBX 4 erhält Einträge, Hierarchie, Zeitstempel, Zusatzfelder und vollst
 
 test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt Latest', async t => {
   const targetDir = await temporary(t);
+  const linux = process.platform === 'linux';
+  if (linux) await fs.chmod(targetDir, 0o770);
   const settings = { ...config, targetDir, legacyTarget: targetDir, legacySource: profileSource(config) };
   const now = () => new Date(2026, 11, 31, 3);
   const untouched = path.join(targetDir, 'Andere.kdbx');
@@ -103,6 +105,17 @@ test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt 
     assert.deepEqual(initial, await fs.readFile(path.join(targetDir, file)));
     assert.equal((await fs.stat(path.join(targetDir, file))).nlink, 1);
   }
+  if (linux) {
+    const { gid } = await fs.stat(targetDir);
+    for (const name of [LATEST, ...first.createdArchives]) {
+      const stat = await fs.stat(path.join(targetDir, name));
+      assert.equal(stat.mode & 0o777, 0o660);
+      assert.equal(stat.gid, gid);
+    }
+    // Simulate an archive written by the previous package.
+    await fs.chmod(path.join(targetDir, first.createdArchives[0]), 0o600);
+    await fs.chmod(legacy, 0o600);
+  }
   assert.ok(!first.warnings.join(' ').includes('synthetic-passkey'));
   await assert.rejects(runBackup(settings, { connect: adapter({
     attachment: async () => { throw new Error('Bitwarden: Anhang herunterladen fehlgeschlagen.'); }
@@ -112,6 +125,10 @@ test('Warnungen bleiben datensparsam und eine fehlgeschlagene Sicherung bewahrt 
   assert.deepEqual(second.createdArchives, []);
   assert.notDeepEqual(await fs.readFile(latest), initial);
   assert.deepEqual(initial, await fs.readFile(path.join(targetDir, first.createdArchives[0])));
+  if (linux) {
+    assert.equal((await fs.stat(path.join(targetDir, first.createdArchives[0]))).mode & 0o777, 0o660);
+    assert.equal((await fs.stat(legacy)).mode & 0o777, 0o600);
+  }
   const newYear = await runBackup(settings, { connect: adapter(), now: () => new Date(2027, 0, 1, 3) });
   assert.deepEqual(newYear.createdArchives, ['Taeglich', 'Monatlich', 'Jaehrlich']
     .map(prefix => 'Bitwarden_' + prefix + '_2027-01-01_03-00.kdbx'));
