@@ -1,6 +1,10 @@
 
 # Änderungen
 
+## 0.1.13
+
+- Die Bitwarden CLI verwendet bei Sicherungen und Verbindungstests pro Profil dieselbe Geräte-ID. Damit soll Bitwarden den QNAP nach der ersten Anmeldung wiedererkennen.
+
 ## 0.1.12
 
 - **Alle Tresore sichern** startet einen manuellen Lauf für alle vollständig eingerichteten Profile. Die Ergebnisse erscheinen pro Profil im gemeinsamen Sicherungsverlauf.

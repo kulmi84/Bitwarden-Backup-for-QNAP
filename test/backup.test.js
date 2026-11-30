@@ -21,6 +21,8 @@ const { profileSource } = require('../src/config');
 const { localDay } = require('../src/schedule');
 
 const password = 'Kuenstliches-KeePass-Testpasswort';
+const testDeviceId = 'e663270f-fec6-4117-abfe-800cf3ab2e26';
+const deviceId = () => testDeviceId;
 const config = { id: 'default', server: 'https://vault.bitwarden.eu',
   dailyRetention: 2, weeklyRetention: 1, monthlyRetention: 1, yearlyRetention: 1,
   secrets: { clientId: 'user.test', clientSecret: 'artificial-secret', masterPassword: 'synthetic-master', kdbxPassword: password } };
@@ -179,6 +181,10 @@ test('CLI übergibt Zugangsdaten nur in der Umgebung und sperrt auch nach Abruff
     for (const secret of Object.values(config.secrets)) assert.ok(!args.includes(secret));
     const command = args[1];
     commands.push(command);
+    if (command === 'config') {
+      const seed = JSON.parse(await fs.readFile(path.join(ram, 'data.json'), 'utf8'));
+      assert.deepEqual(seed, { global_applicationId_appId: testDeviceId });
+    }
     if (command === 'login') {
       assert.equal(env.BW_CLIENTSECRET, config.secrets.clientSecret);
       assert.equal(env.BW_CLIENTID, config.secrets.clientId);
@@ -191,7 +197,7 @@ test('CLI übergibt Zugangsdaten nur in der Umgebung und sperrt auch nach Abruff
     if (command === 'list') throw new Error('sensitive-cli-output');
     return { stdout: '' };
   };
-  await assert.rejects(withVault(config, readVault, { execute, makeRamDirectory: async () => ram }),
+  await assert.rejects(withVault(config, readVault, { execute, deviceId, makeRamDirectory: async () => ram }),
     { message: 'Bitwarden: Einträge fehlgeschlagen.' });
   assert.deepEqual(commands, ['config', 'login', 'unlock', 'sync', 'list', 'lock', 'logout']);
   await assert.rejects(fs.stat(ram), { code: 'ENOENT' });
@@ -210,7 +216,7 @@ test('CLI lädt nur die CA des ausgewählten Profils aus dem RAM-Verzeichnis', a
     return { stdout: '' };
   };
   await assert.rejects(withVault({ ...config, caCertificate }, readVault, {
-    execute, makeRamDirectory: async () => ram
+    execute, deviceId, makeRamDirectory: async () => ram
   }), { message: 'Bitwarden: HTTPS-Zertifikat nicht vertrauenswürdig. Hinterlege das CA-Zertifikat im Sicherungsprofil.' });
   await assert.rejects(fs.stat(ram), { code: 'ENOENT' });
 });
@@ -222,7 +228,7 @@ test('CLI akzeptiert die gemeldete verschlüsselte Anhangsgröße und lehnt Vers
     if (args[1] === 'get') await fs.writeFile(args.at(-1), Buffer.alloc(32, 0xaa));
     return { stdout: '' };
   };
-  const options = { execute, makeRamDirectory: () => fs.mkdtemp(path.join(root, 'ram-')) };
+  const options = { execute, deviceId, makeRamDirectory: () => fs.mkdtemp(path.join(root, 'ram-')) };
   const item = { id: 'synthetic-item' };
   const file = { id: 'synthetic-attachment', size: '97' };
   const bytes = await withVault(config, vault => vault.attachment(item, file), options);
@@ -482,7 +488,7 @@ test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung mi
     JSON.stringify({ sealed, retention: 17, targetDir: '/share/Sicherung/Alt', schedule: '06:30', smtpHost: 'old.example.test' }));
   const child = spawn(process.execPath, ['-e', [
     "const assert = require('node:assert/strict')",
-    "const { saveConfig, loadConfig } = require('./src/config')",
+    "const { saveConfig, loadConfig, profileDeviceId } = require('./src/config')",
     "const migrated = loadConfig({ migrate: true })",
     "const [config] = migrated.profiles",
     "assert.equal(config.id, 'default')",
@@ -491,11 +497,16 @@ test('Die alte Konfiguration wird mitsamt Zugangsdaten, Ziel und Aufbewahrung mi
     "assert.equal(config.dailyRetention, 17)",
     "assert.equal(config.weeklyRetention, 12)",
     "assert.equal(config.secrets.clientId, 'test-id')",
+    "const device = profileDeviceId(config)",
+    "assert.match(device, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)",
+    "assert.notEqual(profileDeviceId({ ...config, server: 'https://vault.example.test' }), device)",
+    "assert.notEqual(profileDeviceId({ ...config, secrets: { ...config.secrets, clientId: 'user.other' } }), device)",
     "assert.equal(config.smtpHost, undefined)",
     "assert.equal(config.secrets.smtpPassword, undefined)",
     "saveConfig({ profiles: [{ ...config, smtpEnabled: true, secrets: { ...config.secrets, smtpPassword: 'old-smtp' } }] })",
     "assert.deepEqual(loadConfig({ migrate: true }), migrated)",
-    "assert.deepEqual(loadConfig(), migrated)"
+    "assert.deepEqual(loadConfig(), migrated)",
+    "assert.equal(profileDeviceId(loadConfig().profiles[0]), device)"
   ].join(';')], { env, stdio: 'inherit' });
   assert.equal((await once(child, 'close'))[0], 0);
   const saved = JSON.parse(await fs.readFile(path.join(env.BWB_DATA_DIR, 'config.json'), 'utf8'));

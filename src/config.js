@@ -98,6 +98,15 @@ function profileSource(profile) {
     .update(JSON.stringify([profile.id, profile.server, profile.secrets.clientId || ''])).digest('hex');
 }
 
+function profileDeviceId(profile) {
+  const id = crypto.createHmac('sha256', fs.readFileSync(secretFile))
+    .update('BitwardenBackup/CLI/device/v1:' + profileSource(profile)).digest();
+  id[6] = (id[6] & 0x0f) | 0x40;
+  id[8] = (id[8] & 0x3f) | 0x80;
+  const hex = id.subarray(0, 16).toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 function saveConfig({ profiles }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(secretFile)) {
@@ -116,5 +125,5 @@ function saveConfig({ profiles }) {
   atomicJson(configFile, { profiles: publicProfiles, sealed });
 }
 
-module.exports = { atomicJson, DEFAULT_PROFILE, newProfile, profileDirectory, profileSource,
+module.exports = { atomicJson, DEFAULT_PROFILE, newProfile, profileDeviceId, profileDirectory, profileSource,
   dataDir, loadConfig, qnapMode, readJson, saveConfig, secretNames };

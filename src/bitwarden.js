@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { profileDeviceId } = require('./config');
 
 const exec = promisify(execFile);
 const cli = require.resolve('@bitwarden/cli/build/bw.js');
@@ -23,7 +24,9 @@ async function ramDirectory() {
   throw new Error('Kein nutzbarer tmpfs-/ramfs-Speicher für die Bitwarden CLI verfügbar.');
 }
 
-async function withVault(config, consume, { makeRamDirectory = ramDirectory, execute = exec } = {}) {
+async function withVault(config, consume, {
+  makeRamDirectory = ramDirectory, execute = exec, deviceId = profileDeviceId
+} = {}) {
   const { clientId, clientSecret, masterPassword } = config.secrets;
   if (!clientId || !clientSecret || !masterPassword) throw new Error('Bitwarden-Zugangsdaten fehlen.');
   const ram = await makeRamDirectory();
@@ -88,6 +91,10 @@ async function withVault(config, consume, { makeRamDirectory = ramDirectory, exe
   }
 
   try {
+    // Seed only the persistent device identifier in the official CLI's temporary state.
+    await fs.writeFile(path.join(ram, 'data.json'), JSON.stringify({
+      global_applicationId_appId: deviceId(config)
+    }), { mode: 0o600 });
     if (config.caCertificate) {
       const caFile = path.join(ram, 'ca.pem');
       await fs.writeFile(caFile, config.caCertificate, { mode: 0o600 });
