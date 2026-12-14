@@ -1,6 +1,7 @@
 {
   "name": "bitwarden-backup-for-qnap",
-  "version": "0.1.13",
+  "version": "0.1.17",
+  "build": "1412.4",
   "private": true,
   "license": "MIT",
   "engines": {

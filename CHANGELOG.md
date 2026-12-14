@@ -1,6 +1,22 @@
 
 # Änderungen
 
+## 0.1.17 · Build 1412.4
+
+- Ein manueller Sicherungsstart stößt im geöffneten QTS-Desktop einen neuen Abruf der Hintergrundaufgaben an. Das gilt auch für „Alle Tresore sichern“.
+
+## 0.1.16 · Build 1412.3
+
+- QTS kann die Hintergrundaufgaben per GET und POST abfragen. Beide Methoden lesen ausschließlich den laufenden Status.
+
+## 0.1.15 · Build 1412.2
+
+- Der Aufgaben-Endpunkt verarbeitet auch Anfragen, bei denen der QTS-Proxy das Segment `/api/` intern entfernt. Der registrierte externe Pfad bleibt unverändert.
+
+## 0.1.14 · Build 1412.1
+
+- Laufende Sicherungen erscheinen im QTS-Menü „Hintergrundaufgaben“. Beim Herunterladen von Anhängen zeigt QTS den messbaren Fortschritt dieser Phase. Nach Abschluss verschwindet die Aufgabe beim nächsten Abruf.
+
 ## 0.1.13
 
 - Die Bitwarden CLI verwendet bei Sicherungen und Verbindungstests pro Profil dieselbe Geräte-ID. Damit soll Bitwarden den QNAP nach der ersten Anmeldung wiedererkennen.

@@ -32,6 +32,7 @@ const scheduledFile = id => path.join(profileDirectory(id), 'scheduled.json');
 const verifiedFile = id => path.join(profileDirectory(id), 'verified.json');
 let { profiles } = loadConfig({ migrate: true });
 let operation = null;
+let nextTaskId = 0;
 const queue = new Map();
 const connections = new Map();
 
@@ -178,7 +179,10 @@ async function executeBackup(current, trigger) {
   const startedAt = new Date().toISOString();
   let item = { name: current.name, ok: false };
   try {
-    const result = await runBackup(current, { profiles });
+    const result = await runBackup(current, { profiles, reportTask: (status, progress) => {
+      operation.taskStatus = status;
+      operation.taskProgress = progress;
+    } });
     item = { ...item, ...result, ok: true };
     connections.set(current.id, 'Verbunden');
     try {
@@ -205,7 +209,7 @@ async function drainQueue() {
   if (operation || !queue.size) return;
   const [id, job] = queue.entries().next().value;
   queue.delete(id);
-  operation = { id, label: 'Sicherung läuft', backup: true };
+  operation = { id, label: 'Sicherung läuft', backup: true, taskId: ++nextTaskId };
   try {
     if (job.day) atomicJson(scheduledFile(id), { day: job.day });
     await executeBackup(job.profile, job.day ? 'schedule' : 'manual');
@@ -215,6 +219,22 @@ async function drainQueue() {
     operation = null;
     void drainQueue();
   }
+}
+
+function desktopTasks() {
+  const tasks = [];
+  if (operation?.backup) {
+    const task = {
+      task_id: operation.taskId,
+      task_name: 'Tresorsicherung',
+      type_name: 'Bitwarden Backup',
+      status: 3,
+      status_msg: operation.taskStatus || operation.label
+    };
+    if (Number.isFinite(operation.taskProgress)) task.progress = operation.taskProgress;
+    tasks.push(task);
+  }
+  return { datas: { tasks } };
 }
 
 function servePage(res) {
@@ -351,8 +371,13 @@ const server = http.createServer(async (req, res) => {
     while (url.startsWith(prefix + '/')) url = url.slice(prefix.length);
     url = url.replace(/\/+$/, '') || '/';
     if (url === '/health' && req.method === 'GET') return json(res, 200, { ok: true, version });
-    if ((url === '/' || url === prefix) && req.method === 'GET') return servePage(res);
     const route = url.startsWith('/api/') ? url.slice(4) : url;
+    // Some QTS versions poll via POST even with Task_Method set to GET.
+    if (route === '/qts-tasks' && (req.method === 'GET' || req.method === 'POST')) {
+      if (req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'Anfrage abgewiesen.' });
+      return json(res, 200, desktopTasks());
+    }
+    if ((url === '/' || url === prefix) && req.method === 'GET') return servePage(res);
     if (routes.has(route)) return await api(req, res, route);
     return json(res, 404, { error: 'Nicht gefunden.' });
   } catch {

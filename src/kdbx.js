@@ -63,7 +63,7 @@ function entryFields(item, warnings) {
   return fields;
 }
 
-async function createBackup(vault, password) {
+async function createBackup(vault, password, reportAttachments = () => {}) {
   const db = Kdbx.create(credentials(password), 'Bitwarden Backup');
   db.setVersion(4);
   db.setKdf(Consts.KdfId.Argon2id);
@@ -93,6 +93,7 @@ async function createBackup(vault, password) {
   ]));
   const idSet = new Set();
   const expected = new Map();
+  const totalAttachments = vault.items.reduce((total, item) => total + (item.attachments?.length || 0), 0);
   let attachments = 0;
   for (const item of vault.items) {
     if (typeof item.id !== 'string' || !item.id || idSet.has(item.id)) {
@@ -138,6 +139,7 @@ async function createBackup(vault, password) {
       let number = 2;
       const base = name;
       while (binaries.has(name)) name = base + ' (' + number++ + ')';
+      reportAttachments(attachments, totalAttachments);
       const bytes = await vault.attachment(item, source);
       entry.binaries.set(name, await db.createBinary(ByteUtils.arrayToBuffer(bytes)));
       binaries.set(name, digest(bytes));
@@ -145,6 +147,7 @@ async function createBackup(vault, password) {
     }
     expected.set(entry.uuid.id, { fields, binaries, dates, group: target.uuid.id });
   }
+  if (totalAttachments) reportAttachments(attachments, totalAttachments);
   return { buffer: Buffer.from(await db.save()), expected, entries: vault.items.length, attachments, warnings: [...warnings] };
 }
 

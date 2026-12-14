@@ -426,11 +426,22 @@ $('#settings').addEventListener('submit', async event => {
   }
 });
 
+function refreshQtsTasks() {
+  if (window.parent === window) return;
+  try {
+    // QTS stops polling external apps after an empty task list.
+    window.parent.os?.getExtraTaskStore?.('BitwardenBackup')?.load();
+  } catch {
+    // The QTS desktop API is optional, including when embedded on another origin.
+  }
+}
+
 $('#runAll').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
   try {
     const { queued, busy, incomplete } = await request('/api/run-all', { method: 'POST', body: '{}' }, null);
+    if (queued || busy) refreshQtsTasks();
     const counts = [
       queued && `${queued} ${t('zur Sicherung eingereiht')}`,
       busy && `${busy} ${t('bereits aktiv oder eingereiht')}`,
@@ -455,6 +466,7 @@ for (const [id, endpoint, message] of [
     button.disabled = true;
     try {
       const result = await request('/api/' + endpoint, { method: 'POST', body: '{}' }, profile);
+      if (id === 'runNow') refreshQtsTasks();
       if (activeProfile === profile) showNotice(result.message || message, result.historySaved === false);
     } catch (error) { if (activeProfile === profile) showNotice(error.message, true); }
     finally {

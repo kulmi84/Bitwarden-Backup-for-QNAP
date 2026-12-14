@@ -47,6 +47,12 @@ health_check()
     "$NODE_BIN" -e 'const req=require("node:http").get("http://127.0.0.1:19885/health",r=>{let b="";r.on("data",c=>b+=c);r.on("end",()=>{try{const j=JSON.parse(b);process.exit(r.statusCode===200&&j.ok&&j.version===process.argv[1]?0:1)}catch{process.exit(1)}})});req.on("error",()=>process.exit(1));req.setTimeout(1000,()=>req.destroy());' "$EXPECTED_VERSION"
 }
 
+register_desktop_tasks()
+{
+    /sbin/setcfg "$PKG" Task_Info '/BitwardenBackup/api/qts-tasks?view=qts' -f "$CONF" &&
+        /sbin/setcfg "$PKG" Task_Method GET -f "$CONF"
+}
+
 start_service()
 {
     [ "$(/sbin/getcfg "$PKG" Enable -u -d FALSE -f "$CONF")" = TRUE ] || return 1
@@ -57,7 +63,10 @@ start_service()
     EXPECTED_VERSION="$("$NODE_BIN" -p 'require(process.argv[1]).version' "$APP/package.json")" || return 1
     PID="$(cat "$PID_FILE" 2>/dev/null)"
     if owns_pid "$PID"; then
-        if health_check; then return 0; fi
+        if health_check; then
+            register_desktop_tasks || echo 'QTS background task registration failed.' >> "$ROOT/log/service.log"
+            return 0
+        fi
         stop_service || return 1
     fi
     "$NODE_BIN" "$APP/src/server.js" > "$ROOT/log/service.log" 2>&1 &
@@ -66,7 +75,10 @@ start_service()
     COUNT=0
     while [ "$COUNT" -lt 10 ]; do
         kill -0 "$PID" 2>/dev/null || break
-        if owns_pid "$PID" && health_check; then return 0; fi
+        if owns_pid "$PID" && health_check; then
+            register_desktop_tasks || echo 'QTS background task registration failed.' >> "$ROOT/log/service.log"
+            return 0
+        fi
         sleep 1
         COUNT=$((COUNT + 1))
     done

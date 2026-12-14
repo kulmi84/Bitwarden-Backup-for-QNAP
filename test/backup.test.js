@@ -64,7 +64,9 @@ function adapter({ list, attachment } = {}) {
 }
 
 test('KDBX 4 erhält Einträge, Hierarchie, Zeitstempel, Zusatzfelder und vollständige Anhänge', async () => {
-  const snapshot = await createBackup(data, password);
+  const progress = [];
+  const snapshot = await createBackup(data, password, (done, total) => progress.push([done, total]));
+  assert.deepEqual(progress, [[0, 2], [1, 2], [2, 2]]);
   assert.deepEqual(await inspectBackup(snapshot.buffer, password, snapshot.expected), { entries: 5, attachments: 2 });
   await assert.rejects(inspectBackup(snapshot.buffer, 'falsches Passwort'));
   assert.ok(snapshot.warnings.some(message => message.includes('Passkeys vorhanden')));
@@ -396,11 +398,31 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
     ...settings, name: 'Unvollständig', targetDir: path.join(dir, 'incomplete'), enabled: false
   })).status, 200);
   const runAll = () => fetch(restarted.base + '/api/run-all', { method: 'POST', headers });
+  const taskUrl = new URL(restarted.base).origin + '/BitwardenBackup/api/qts-tasks?view=qts';
+  const getTasks = async (method = 'GET') => {
+    const response = await fetch(taskUrl, { method });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return response.json();
+  };
+  assert.deepEqual(await getTasks(), { datas: { tasks: [] } });
+  const forwardedTasks = await fetch(new URL(taskUrl).origin + '/qts-tasks?view=qts');
+  assert.equal(forwardedTasks.status, 200);
+  assert.deepEqual(await forwardedTasks.json(), { datas: { tasks: [] } });
+  assert.equal((await fetch(taskUrl, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.deepEqual(await getTasks('POST'), { datas: { tasks: [] } });
+  assert.equal((await fetch(taskUrl, { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.notEqual((await fetch(taskUrl, { method: 'PUT' })).status, 200);
   await fs.writeFile(gate, '');
   try {
     const batch = await runAll();
     assert.equal(batch.status, 202);
     assert.deepEqual(await batch.json(), { queued: 2, busy: 0, incomplete: 1 });
+    const visible = await getTasks('POST');
+    assert.deepEqual(visible, { datas: { tasks: [{
+      task_id: 3, task_name: 'Tresorsicherung', type_name: 'Bitwarden Backup', status: 3,
+      status_msg: 'Sicherung läuft'
+    }] } });
     const repeated = await runAll();
     assert.equal(repeated.status, 200);
     assert.deepEqual(await repeated.json(), { queued: 0, busy: 2, incomplete: 1 });
@@ -415,6 +437,7 @@ test('Weboberfläche schützt API, trennt Profile und startet gleichzeitig fäll
   assert.deepEqual(updatedRuns.map(run => [run.profileName, run.trigger, run.complete]), [
     ['Lokal', 'manual', true], ['Cloud', 'manual', true], ['Lokal', 'schedule', true], ['Cloud', 'schedule', true]
   ]);
+  assert.deepEqual(await getTasks(), { datas: { tasks: [] } });
   assert.equal(await fs.readFile(trace, 'utf8'), 'start user.test\ndone user.test\nstart user.local\ndone user.local\n'.repeat(2));
   await fs.writeFile(historyFiles[1], 'invalid JSON');
   assert.deepEqual(await getRuns('new'), updatedRuns.filter(run => run.profileId === 'default'));

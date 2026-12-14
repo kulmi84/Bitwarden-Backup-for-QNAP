@@ -125,7 +125,7 @@ async function publish(dir, backup, password, now) {
   }
 }
 
-async function runBackup(config, { connect = withVault, now = () => new Date(), profiles = [] } = {}) {
+async function runBackup(config, { connect = withVault, now = () => new Date(), profiles = [], reportTask = () => {} } = {}) {
   const password = config.secrets.kdbxPassword;
   if (!password) throw new Error('Separates KeePass-Masterpasswort fehlt.');
   if (!config.secrets.clientId || !config.secrets.clientSecret || !config.secrets.masterPassword) {
@@ -140,12 +140,18 @@ async function runBackup(config, { connect = withVault, now = () => new Date(), 
   checkOwner(dir, config);
   const backup = await connect(config, async vault => {
     const data = await readVault(vault);
-    try { return await createBackup(data, password); }
+    try {
+      return await createBackup(data, password, (done, total) => {
+        if (done === total) reportTask('Sicherung wird verschlüsselt');
+        else reportTask('Anhänge werden gesichert', Math.floor(done * 100 / total));
+      });
+    }
     catch (error) {
       if (error.message?.startsWith('Bitwarden:')) throw error;
       throw new Error('KDBX-Konvertierung fehlgeschlagen. Es wurde keine aktuelle Sicherung übernommen.');
     }
   });
+  reportTask('Sicherung wird geprüft und gespeichert');
   await claimTarget(dir, config);
   let result;
   try { result = await publish(dir, backup, password, now()); }
